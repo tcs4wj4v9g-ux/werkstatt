@@ -278,10 +278,12 @@ const S = process.env.GK_OUT || __dirname + '/out'; const URL = process.env.GK_U
   expect((await G(() => window.__gkDrive.crash.counts)) === false, 'Probefahrt: Einschläge zählen nicht als Schaden');
   await p.getByTestId('drive-end').click(); await p.waitForTimeout(1000);
   expect(!(await G(() => window.__gk.getState().cars[0].zones.front.dent)), 'Nach der Probefahrt keine Beule');
-  const rday2 = await G(() => { const L = window.__gkLib; const g = window.__gk; const s = g.getState(); let d = s.day + 1; while (!(L.raceForDay(d) && L.raceForDay(d).kind === 'grid' && L.raceForDay(d).cls !== 'c150')) d++; g.setState({ day: d, money: Math.max(s.money, 40000) }); g.getState().startRace(0); return d; });
-  await p.waitForTimeout(2500);
+  const rday2 = await G(() => { const L = window.__gkLib; const g = window.__gk; const s = g.getState(); let d = s.day + 1; while (!(L.raceForDay(d) && L.raceForDay(d).kind === 'grid')) d++; const cars = [...s.cars]; const c = L.createCar('renard_twingle', [], Math.random, {}); for (const k of Object.keys(c.components)) c.components[k].condition = 'ok'; c.fluids.oil.level = 4; cars[0] = c; g.setState({ day: d, cars, money: Math.max(s.money, 40000) }); g.getState().startRace(0); return d; });
+  // erst wenn die Rennszene aufgebaut ist (sie legt ein neues Schadensprotokoll an)
+  for (let i = 0; i < 60 && !(await G(() => window.__gk.getState().screen === 'track' && window.__gkDrive && window.__gkDrive.crash.counts)); i++) await p.waitForTimeout(250);
+  await p.waitForTimeout(500);
   await G(() => { const l = window.__gkDrive.crash.log; l.dents.front = 0.6; l.parts.push('radiator'); l.worst = 14; });
-  expect((await G(() => window.__gkDrive.crash.counts)) === true, 'Rennen um Geld: Einschläge zählen');
+  expect((await G(() => window.__gk.getState().screen === 'track' && window.__gkDrive.crash.counts)) === true, 'Rennen um Geld: Einschläge zählen (' + (await G(() => window.__gk.getState().screen + ' – ' + (window.__gk.getState().toast || {}).text)) + ')');
   await p.getByTestId('drive-end').click(); await p.waitForTimeout(1200);
   const crashed = await G(() => { const c = window.__gk.getState().cars[0]; return { dent: c.zones.front.dent, rad: c.components.radiator.condition }; });
   expect(crashed.dent > 0.5 && crashed.rad === 'defect', 'Unfallschaden aus dem Rennen bleibt nach Abbruch am Auto: Beule vorn ' + crashed.dent + ', Kühler ' + crashed.rad + ' (Tag ' + rday2 + ')');
