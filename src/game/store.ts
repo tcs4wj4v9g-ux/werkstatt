@@ -16,6 +16,7 @@ import { FLUID_PRODUCTS } from './data/fluids';
 import { PARTS } from './data/parts';
 import { availableSlots, isJunk, isLift, isShowcase, isStand, SHOWROOM_BONUS, SLOT_COUNT, SLOTS, STAND_SLOT, STAND_SLOTS, UPGRADES, type UpgradeId } from './data/workshop';
 import { applyCrash, crashNow, newCrash } from './crash';
+import { candidatesFor, daysLeft, LEVELS, MAX_STAFF, TASKS, taskPlan, wages, workDay, workerOn, type TaskKind } from './staff';
 import { boardNews, boardWho, recordBoard } from './board';
 import { createZones, PAINT_COLORS, PAINT_TOOLS, paintAction, WASH_TOOLS, washAction } from './detail';
 import { extraWorkEvent, rollEvents } from './events';
@@ -165,6 +166,12 @@ export interface GameState {
   revEngine(): void;
   startDrive(bay: number): void;
   /** Mit diesem Auto beim heutigen Zeitrennen starten (Startgeld wird fällig). */
+  /** Personal: einstellen (Bewerber des Tages), feuern, Stellplatz zuteilen, Auftrag geben bzw. abbrechen. */
+  hireStaff(candidateId: string): void;
+  fireStaff(id: string): void;
+  assignStaff(id: string, bay: number | null): void;
+  startStaffTask(id: string, kind: TaskKind, color?: string): void;
+  cancelStaffTask(id: string): void;
   /** Rennen des Tages starten; bei Rennen gegen Gegner mit Schwierigkeitsgrad (Standard Mittel). */
   startRace(bay: number, diff?: Difficulty): void;
   /** Koop-Rennen gegeneinander betreten (Startzeit vom Ausschreibenden, kein Startgeld, kein Preisgeld). */
@@ -818,6 +825,24 @@ export const useGame = create<GameState>()(
             contest = null;
           }
           if (!contest && day >= 3 && day % 2 === 1) contest = createContest(Math.random, day, view);
+          // Personal: Lohn für den vergangenen Tag, dann Arbeitsfortschritt. Reicht das Geld nicht, kündigen die
+          // zuletzt Eingestellten, bis der Rest bezahlt werden kann.
+          const staffNotes: string[] = [];
+          let staff = { ...(career.staff ?? {}) };
+          let pay = wages(staff);
+          while (pay > money && Object.keys(staff).length) {
+            const last = Object.values(staff).sort((a, b) => b.hired - a.hired)[0];
+            staffNotes.push(`${last.name} hat gekündigt – der Lohn konnte nicht gezahlt werden.`);
+            delete staff[last.id];
+            pay = wages(staff);
+          }
+          money -= pay;
+          if (Object.keys(staff).length) {
+            const w = workDay(staff, cars, day, Math.random);
+            staff = w.staff;
+            staffNotes.push(...w.notes);
+          }
+          career = { ...career, staff };
           // Treffen finden an jedem dritten Tag statt und gelten nur für diesen Tag.
           const meet = day % 3 === 0 ? createMeet(Math.random, day, s.money) : null;
           set({
@@ -836,7 +861,7 @@ export const useGame = create<GameState>()(
             selected: 0,
             dayStartedAt: Date.now(),
           });
-          get().say(`Tag ${day}: neue Angebote, Auktionen und Kundenanfragen.${fresh.length ? ` Neuigkeit: ${fresh[0].title}.` : ''}${meet ? ` Heute: ${meet.title}.` : ''}${raceForDay(day) ? ` Heute: ${raceForDay(day)!.title}.` : ''}`);
+          get().say(`Tag ${day}: neue Angebote, Auktionen und Kundenanfragen.${pay ? ` Löhne: ${pay.toLocaleString('de-DE')} €.` : ''}${staffNotes.length ? ` ${staffNotes.join(' ')}` : ''}${fresh.length ? ` Neuigkeit: ${fresh[0].title}.` : ''}${meet ? ` Heute: ${meet.title}.` : ''}${raceForDay(day) ? ` Heute: ${raceForDay(day)!.title}.` : ''}`);
         },
 
         acceptJob: (i) => {
@@ -1081,6 +1106,8 @@ export const useGame = create<GameState>()(
           const s = get();
           const car = s.cars[bay];
           if (!car) return;
+          const busyD = workerOn(s.career.staff, car.uid);
+          if (busyD) return s.say(`${busyD.name} arbeitet gerade an diesem Auto.`, true);
           const blocker = repair.driveBlocker(car);
           if (blocker) {
             sfx.error();
@@ -1090,6 +1117,61 @@ export const useGame = create<GameState>()(
           const cars = [...s.cars];
           cars[bay] = { ...car, hoodOpen: false };
           set({ cars, driveBay: bay, screen: 'track', panel: null, driveReport: null });
+        },
+
+        hireStaff: (candidateId) => {
+          const s = get();
+          const staff = s.career.staff ?? {};
+          if (Object.keys(staff).length >= MAX_STAFF) return s.say(`Mehr als ${MAX_STAFF} Mitarbeiter passen nicht in die Werkstatt.`, true);
+          if (staff[candidateId]) return s.say('Diese Person arbeitet schon bei dir.', true);
+          const c = candidatesFor(s.day).find((x) => x.id === candidateId);
+          if (!c) return s.say('Diese Bewerbung ist nicht mehr aktuell.', true);
+          sfx.cash();
+          set({ career: { ...s.career, staff: { ...staff, [c.id]: { ...c, hired: s.day } } } });
+          s.say(`${c.name} (${LEVELS[c.level].name}) ist eingestellt – ${LEVELS[c.level].wage} € Lohn je Tag. Jetzt einem Stellplatz zuteilen und einen Auftrag geben.`);
+        },
+        fireStaff: (id) => {
+          const s = get();
+          const staff = { ...(s.career.staff ?? {}) };
+          const e = staff[id];
+          if (!e) return;
+          delete staff[id];
+          set({ career: { ...s.career, staff } });
+          s.say(`${e.name} ist entlassen.${e.task ? ' Der angefangene Auftrag bleibt liegen (Material ist verbraucht).' : ''}`);
+        },
+        assignStaff: (id, bay) => {
+          const s = get();
+          const staff = s.career.staff ?? {};
+          const e = staff[id];
+          if (!e) return;
+          if (e.task) return s.say(`${e.name} arbeitet noch an einem Auftrag – erst abbrechen oder fertig werden lassen.`, true);
+          if (bay !== null && Object.values(staff).some((x) => x.id !== id && x.bay === bay)) return s.say('An diesem Platz arbeitet schon jemand.', true);
+          set({ career: { ...s.career, staff: { ...staff, [id]: { ...e, bay } } } });
+        },
+        startStaffTask: (id, kind, color) => {
+          const s = get();
+          const staff = s.career.staff ?? {};
+          const e = staff[id];
+          if (!e || e.bay === null) return s.say('Erst einem Stellplatz zuteilen.', true);
+          if (e.task) return s.say(`${e.name} arbeitet schon an einem Auftrag.`, true);
+          const car = s.cars[e.bay];
+          const plan = taskPlan(car, kind, (p, c) => partPrice(s, p, c));
+          if (plan.blocker) return s.say(plan.blocker, true);
+          if (s.money - heldMoney(s.auctions) < plan.cost) return s.say(`Für Material und Teile (${plan.cost.toLocaleString('de-DE')} €) reicht das Geld nicht.`, true);
+          sfx.cash();
+          const task = { kind, carUid: car!.uid, units: plan.units, done: 0, cost: plan.cost, started: s.day, ...(color ? { color } : {}) };
+          const cars = [...s.cars];
+          cars[e.bay] = { ...car!, partsSpent: car!.partsSpent + plan.cost };
+          set({ cars, money: s.money - plan.cost, career: { ...s.career, staff: { ...staff, [id]: { ...e, task } } } });
+          s.say(`${e.name}: ${TASKS[kind].name} an ${CAR_MODELS[car!.modelId].name} – Material ${plan.cost.toLocaleString('de-DE')} €, fertig in etwa ${daysLeft(task, e.level)} ${daysLeft(task, e.level) === 1 ? 'Tag' : 'Tagen'}.`);
+        },
+        cancelStaffTask: (id) => {
+          const s = get();
+          const staff = s.career.staff ?? {};
+          const e = staff[id];
+          if (!e?.task) return;
+          set({ career: { ...s.career, staff: { ...staff, [id]: { ...e, task: null } } } });
+          s.say(`${e.name}: Auftrag abgebrochen.`);
         },
 
         startRace: (bay, diff = 'medium') => {
@@ -1246,6 +1328,8 @@ export const useGame = create<GameState>()(
           const s = get();
           const car = s.cars[bay];
           if (!car) return;
+          const busy = workerOn(s.career.staff, car.uid);
+          if (busy) return s.say(`${busy.name} arbeitet gerade an diesem Auto – erst fertig werden lassen oder den Auftrag abbrechen.`, true);
           // Kundenfahrzeuge gehören nicht dir – sie können nie verkauft werden.
           if (car.job) return s.say('Das ist ein Kundenfahrzeug – das kannst du nicht verkaufen.', true);
           if (car.keep) return s.say('Das ist als Privatfahrzeug markiert – erst die Markierung entfernen.', true);

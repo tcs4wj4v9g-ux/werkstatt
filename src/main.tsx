@@ -42,3 +42,5 @@ import { movePlayer } from './three/player';
 import { leaveCoopRace } from './net/coopRace';
 // Für Tests: Koop-Rennen verlassen (wie „Zur Werkstatt“ im Ergebnisfenster)
 (window as any).__gkCoopRace = { leave: leaveCoopRace };
+import { candidatesFor } from './game/staff';
+(window as any).__gkLib.staffCandidates = candidatesFor;

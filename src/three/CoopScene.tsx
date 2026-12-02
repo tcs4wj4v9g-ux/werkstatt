@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { TOOL_MAP } from '../game/data/tools';
 import { openBox, remotePlayers, useChat, useCoop } from '../net/coop';
 import { useGame } from '../game/store';
+import { SLOTS } from '../game/data/workshop';
+import { TASKS, type Employee } from '../game/staff';
 import { Interactable } from './Interactable';
 import { mat, Mesher } from './mesher';
 import { place, type Box } from './player';
@@ -288,5 +290,61 @@ export function Avatars() {
         <Avatar key={id} id={id} index={order.indexOf(id)} />
       ))}
     </>
+  );
+}
+
+/**
+ * Mitarbeiter in der Halle: stehen neben dem Auto auf ihrem Stellplatz, arbeiten sichtbar (leichtes Wippen),
+ * Namensschild mit dem laufenden Auftrag. Nur am eigenen Ort (Werkstatt, Halle 2 …).
+ */
+export function Workers() {
+  const staff = useGame((s) => s.career.staff);
+  const list = Object.values(staff ?? {}).filter((e) => e.bay !== null && SLOTS[e.bay!]);
+  return (
+    <>
+      {list.map((e, i) => (
+        <Worker key={e.id} e={e} index={i} />
+      ))}
+    </>
+  );
+}
+
+function Worker({ e, index }: { e: Employee; index: number }) {
+  const root = useRef<THREE.Group>(null);
+  const slot = SLOTS[e.bay!];
+  const mats = useMemo(() => {
+    const list: THREE.Material[] = [];
+    list[FIG.overall] = new THREE.MeshStandardMaterial({ color: ['#2a4f8f', '#3d6b3a', '#8a5a1e', '#5a2f6b'][index % 4], roughness: 0.85 });
+    list[FIG.skin] = new THREE.MeshStandardMaterial({ color: ['#e2b48c', '#c68e63', '#f0c9a5', '#8d5a3c'][index % 4], roughness: 0.8 });
+    list[FIG.dark] = new THREE.MeshStandardMaterial({ color: '#1b1d21', roughness: 0.7 });
+    list[FIG.cap] = new THREE.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.6 });
+    list[FIG.tool] = new THREE.MeshStandardMaterial({ color: '#cfd3d8', metalness: 0.9, roughness: 0.3 });
+    return list;
+  }, [index]);
+  const text = `${e.name.split(' ')[0]} · ${e.task ? TASKS[e.task.kind].name : 'wartet'}`;
+  const label = useMemo(() => new THREE.SpriteMaterial({ map: textTexture(text, { bg: '#16181d', fg: '#ffb46a', w: 384, h: 64, font: 34 }), depthTest: false, transparent: true, opacity: 0.92 }), [text]);
+  // neben der Fahrertür (Fahrzeug-z = −1,5 m), Blick zum Auto
+  const c = Math.cos(slot.rot);
+  const sn = Math.sin(slot.rot);
+  const lx = 0.3;
+  const lz = -1.55;
+  const x = slot.x + lx * c + lz * sn;
+  const z = slot.z - lx * sn + lz * c;
+  useFrame(({ clock }) => {
+    const g = root.current;
+    if (!g) return;
+    g.visible = (slot.place ?? 'werkstatt') === place.at;
+    // bei der Arbeit: vorgebeugt und leicht wippend
+    const t = clock.elapsedTime + index;
+    g.rotation.x = e.task ? 0.22 + Math.sin(t * 3) * 0.05 : 0;
+    g.position.y = e.task ? Math.abs(Math.sin(t * 3)) * 0.02 : 0;
+  });
+  return (
+    <group position={[x, 0, z]} rotation={[0, slot.rot, 0]}>
+      <group ref={root}>
+        <mesh geometry={figure()} material={mats} castShadow raycast={() => null} />
+        <sprite material={label} position={[0, 2.05, 0]} scale={[1.2, 0.2, 1]} raycast={() => null} />
+      </group>
+    </group>
   );
 }

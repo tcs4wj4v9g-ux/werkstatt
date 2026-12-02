@@ -942,3 +942,25 @@ Recherche (Quellen u. a. Wikipedia „Crossplane“, Slashgear/Jalopnik zu Boxer
   - Anteil Kurven mit Radius unter 120 m: 46 % bzw. 29 %, statt 13 % (Motodrom) und 6 % (Ardennenring).
   - Die Driftwettbewerbe finden nur noch hier statt. Beide Strecken stehen auch für Koop-Rennen und Drift-Duelle zur Wahl (Drift-Duell beginnt mit dem Driftpark).
 - **Unfallschäden nur bei Rennen um Geld** (Rennen des Tages, `crashNow.counts`). Probefahrt, Koop-Rennen und Drift-Duell lassen das Auto heil, der Schadenshinweis erscheint dort nicht.
+
+## Mitarbeiter
+
+- **Personal** (`game/staff.ts`, Reiter „Personal“ am Computer): täglich drei Bewerber (fest je Tag, im Koop gleich). Höchstens vier Mitarbeiter.
+
+  | Stufe | Lohn je Tag | Tempo (Arbeitseinheiten je Tag) | übersieht bei Reparaturen einen Mangel |
+  |---|---|---|---|
+  | Lehrling | 70 € | 1 | 20 % |
+  | Geselle | 130 € | 1,6 | 6 % |
+  | Meister | 220 € | 2,4 | nie |
+
+- **Zuteilen:** Mitarbeiter einem Stellplatz (Hebebühne, Waschplatz, Lackierkabine, Abstellplatz) zuteilen, dann einen Auftrag geben. Er arbeitet am Auto auf diesem Platz:
+  - Waschen: 0,5 Einheiten, 15 €.
+  - Wartung (Öl mit Filter, Kühlmittel, Bremsflüssigkeit): 0,5 Einheiten.
+  - Reparieren: alle Mängel, Ersatzteile zum Teilepreis, 0,6 + 0,45 je Mangel.
+  - Ausbeulen & lackieren (Wunschfarbe): 2 + 0,25 je Beule.
+  - Motor revidieren (ausbauen, überholen, einbauen; Laufleistung des Motors auf 0, frisches Öl): 5 Einheiten.
+- Material und Teile werden beim Start bezahlt. Der Fortschritt kommt beim Tageswechsel, ebenso das Ergebnis. Wird das Auto weggestellt oder verkauft, endet der Auftrag. Ein Auto in Arbeit lässt sich nicht verkaufen und nicht fahren.
+- **Lohn** beim Tageswechsel. Reicht das Geld nicht, kündigen die zuletzt Eingestellten.
+- **Halle:** Der Mitarbeiter steht als Figur an der Fahrertür seines Platzes, bei der Arbeit vorgebeugt, mit Namensschild und Auftrag. Die Fahrzeugleiste zeigt „👷 Name: Auftrag – noch etwa X Tage“.
+- **Koop:** gespeichert in `career.staff` und je Mitarbeiter einzeln abgeglichen. Alle Mitglieder sehen und steuern dasselbe Personal. Den Tageswechsel (Lohn, Arbeit) rechnet nur ein Gerät. Keine Änderung am Server.
+- Tests: `staff.test.ts`, `karriere.cjs` (einstellen, zuteilen, Aufträge, Verkaufssperre, Lohn, fertig, entlassen), `koop.cjs` (Spieler 2 sieht Mitarbeiter und Auftrag, Ergebnis nach dem Tageswechsel, Entlassung kommt an).

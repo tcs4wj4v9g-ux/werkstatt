@@ -23,7 +23,7 @@ import { Mesher } from './mesher';
 import { DECO } from './workshopDecor';
 import { decoMaterials, liftCarriage, liftFrame } from './workshopDecor';
 import { TEST_MODE, useGfxSettings } from './gfx';
-import { Avatars, coopBoxes, ToolBoxes } from './CoopScene';
+import { Avatars, Workers, coopBoxes, ToolBoxes } from './CoopScene';
 import { coopActive, isAway, useAway } from '../net/coop';
 
 const SPEED = 2.7;
@@ -379,6 +379,7 @@ export function GarageScene() {
         {d ? <OrbitRig target={[d.x, 0.7, d.z]} position={[d.x + 1.5, 1.45, d.z - Math.sign(d.z) * 3.1]} minDist={2.7} maxDist={4.1} /> : <FirstPerson />}
         <Autohaus />
         <Avatars />
+        <Workers />
       </>
     );
   }
@@ -389,6 +390,7 @@ export function GarageScene() {
         <FirstPerson />
         <UnderGarage id={at} />
         <Avatars />
+        <Workers />
       </>
     );
   }
@@ -400,6 +402,7 @@ export function GarageScene() {
         <FirstPerson />
         <Junkyard />
         <Avatars />
+        <Workers />
       </>
     );
   }
@@ -435,6 +438,7 @@ export function GarageScene() {
       <Bays />
       <ToolBoxes />
       <Avatars />
+        <Workers />
       <EngineShop />
       <EnginePallets />
       <GarageEntrance />

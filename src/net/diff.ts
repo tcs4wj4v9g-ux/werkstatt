@@ -68,7 +68,7 @@ export function diff(prev: Shared, next: Shared, vers: Record<string, number> = 
       // ein Rennen beenden, kommen sich so nicht in die Quere (sonst würde die zweite Änderung verworfen).
       for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (same(a[f], b[f])) continue;
-        if (f === 'board' && isObj(a[f]) && isObj(b[f])) entries(['career', 'board'], a[f], b[f], out);
+        if ((f === 'board' || f === 'staff') && isObj(a[f]) && isObj(b[f])) entries(['career', f], a[f], b[f], out);
         else out.push({ path: ['career', f], before: val(a[f]), after: val(b[f]) });
       }
     }
