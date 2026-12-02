@@ -33,7 +33,7 @@ const REF_GRIP: Record<RaceClass, number> = { c150: 1, c250: 1.04, c400: 1.1, op
 
 export type CourseId = 'runde' | 'ost' | 'west' | CircuitId;
 /** Alle Strecken (Auswahl für Koop-Rennen). */
-export const COURSE_IDS: CourseId[] = ['ost', 'west', 'runde', 'eifel', 'motodrom', 'hafen', 'ardennen', 'seenland', 'schneewald', 'matschtal'];
+export const COURSE_IDS: CourseId[] = ['ost', 'west', 'runde', 'eifel', 'motodrom', 'hafen', 'ardennen', 'driftpark', 'passstrasse', 'seenland', 'schneewald', 'matschtal'];
 export interface Course {
   id: CourseId;
   name: string;
@@ -48,7 +48,7 @@ export interface Course {
   length: number;
 }
 /** Runden je Rennstrecke (Renndistanz ≈ 3–6 km). */
-const LAPS: Record<CircuitId, number> = { eifel: 1, motodrom: 2, hafen: 2, ardennen: 1, seenland: 1, schneewald: 1, matschtal: 1 };
+const LAPS: Record<CircuitId, number> = { eifel: 1, motodrom: 2, hafen: 2, ardennen: 1, seenland: 1, schneewald: 1, matschtal: 1, driftpark: 1, passstrasse: 1 };
 
 const COURSE_DEF: Record<'runde' | 'ost' | 'west', { name: string; desc: string; pay: number; from: [number, number]; to: [number, number] | null }> = {
   runde: { name: 'Große Runde um Grünbach', desc: 'Die ganze Acht: Ostschleife über die Hügel, durch den Ort, Westschleife und zurück zur Werkstatt.', pay: 1.4, from: [70, 0], to: null },
@@ -238,7 +238,7 @@ export function raceForDay(day: number): Race | null {
 
 /** Rallyepisten und Driftstrecken (breit, mit Haarnadeln und weiten Bögen). */
 export const RALLY_COURSES: CourseId[] = ['seenland', 'schneewald', 'matschtal'];
-export const DRIFT_COURSES: CourseId[] = ['motodrom', 'ardennen'];
+export const DRIFT_COURSES: CourseId[] = ['driftpark', 'passstrasse'];
 
 /** Rallye bzw. Driftwettbewerb des Tages (fester Zufall je Tag; allein gegen Uhr bzw. Punkte). */
 function specialRace(day: number, kind: 'rally' | 'drift'): Race {

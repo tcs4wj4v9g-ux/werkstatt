@@ -933,3 +933,12 @@ Recherche (Quellen u. a. Wikipedia „Crossplane“, Slashgear/Jalopnik zu Boxer
 - **Drift-Hilfe:** dämpft ab etwa 16° statt 20° und stärker, größter Winkel 41° (mit Lenkwinkel-Kit 52°) statt 50° bzw. 60°. Drifts pendeln sich bei 30–45° ein statt kurz vor dem Dreher.
 - Nachgemessen mit einem Testfahrer, der beim Ausbrechen Gas zurücknimmt: Hecktriebler ohne ESP schafft alle drei Rallyepisten (vorher Dreher mit 57°). Test in `grip.test.ts`.
 - **Kamerawackeln** dezenter: erst ab 120 km/h und schwach, auf unebenem Boden und bei Einschlägen etwa halb so stark wie vorher.
+
+## Driftstrecken; Schäden nur bei Rennen um Geld
+
+- **Zwei neue Driftstrecken** (`circuits.ts`), breit (13–14 m) und fast ohne Gerade:
+  - Driftpark Hafenkante (2,5 km, Vorbild Ebisu): Schlangenlinie aus Wechselkurven hin und zurück, zwei Haarnadeln.
+  - Passstraße Hochwald (2,6 km, Vorbild Touge-Pässe): Kehren hinauf und hinab, mit Steigung.
+  - Anteil Kurven mit Radius unter 120 m: 46 % bzw. 29 %, statt 13 % (Motodrom) und 6 % (Ardennenring).
+  - Die Driftwettbewerbe finden nur noch hier statt. Beide Strecken stehen auch für Koop-Rennen und Drift-Duelle zur Wahl (Drift-Duell beginnt mit dem Driftpark).
+- **Unfallschäden nur bei Rennen um Geld** (Rennen des Tages, `crashNow.counts`). Probefahrt, Koop-Rennen und Drift-Duell lassen das Auto heil, der Schadenshinweis erscheint dort nicht.

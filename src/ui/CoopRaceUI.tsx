@@ -29,7 +29,7 @@ export function CoopRacePanel() {
           <div className="row wrap">
             <div className="row" role="group">
               <button className={`btn ${mode === 'race' ? 'primary' : ''}`} data-testid="coop-mode-race" onClick={() => setMode('race')}>🏁 Rennen</button>
-              <button className={`btn ${mode === 'drift' ? 'primary' : ''}`} data-testid="coop-mode-drift" onClick={() => { setMode('drift'); if (course === 'ost') setCourse('motodrom'); }}>💨 Drift-Duell</button>
+              <button className={`btn ${mode === 'drift' ? 'primary' : ''}`} data-testid="coop-mode-drift" onClick={() => { setMode('drift'); if (course === 'ost') setCourse('driftpark'); }}>💨 Drift-Duell</button>
             </div>
             <select data-testid="coop-race-course" value={course} onChange={(e) => setCourse(e.target.value as CourseId)}>
               {COURSE_IDS.map((id) => (
