@@ -1122,7 +1122,9 @@ export const useGame = create<GameState>()(
         },
 
         finishRace: (time, grid, points) => {
-          bankCrash(get, set, get().race?.bay ?? get().driveBay);
+          // Unfallschäden nur bei Rennen um Geld – Koop-Rennen und Drift-Duelle lassen das Auto heil
+          if (!get().race?.coop) bankCrash(get, set, get().race?.bay ?? get().driveBay);
+          else crashNow.log = newCrash();
           const s = get();
           const run = s.race;
           // Koop-Rennen: nur Zeit und Platz (live aus den Lagen der Mitspieler), kein Geld
@@ -1193,7 +1195,8 @@ export const useGame = create<GameState>()(
         },
 
         finishDrive: (completed) => {
-          bankCrash(get, set, get().driveBay);
+          // Probefahrt: keine Unfallschäden (nur Rennen um Geld beschädigen das Auto)
+          crashNow.log = newCrash();
           const s = get();
           const current = s.cars[s.driveBay];
           if (!current || !completed) return set({ screen: 'garage' });

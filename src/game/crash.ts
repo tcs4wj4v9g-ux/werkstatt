@@ -20,8 +20,11 @@ export interface CrashLog {
 
 export const newCrash = (): CrashLog => ({ dents: {}, parts: [], worst: 0 });
 
-/** Laufendes Protokoll der aktuellen Fahrt (schreibt die Fahrszene, liest der Spielstand beim Beenden). */
-export const crashNow: { log: CrashLog } = { log: newCrash() };
+/**
+ * Laufendes Protokoll der aktuellen Fahrt (schreibt die Fahrszene, liest der Spielstand beim Beenden).
+ * `counts`: Schäden zählen nur bei Rennen um Geld (Rennen des Tages) – nicht bei der Probefahrt und nicht im Koop-Rennen.
+ */
+export const crashNow: { log: CrashLog; counts: boolean } = { log: newCrash(), counts: false };
 
 /** Ab dieser Aufprallgeschwindigkeit (m/s, senkrecht zum Hindernis) gibt es eine Beule bzw. einen Bauteilschaden. */
 export const DENT_MIN = 3;

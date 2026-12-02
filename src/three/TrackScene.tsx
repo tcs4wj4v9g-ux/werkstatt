@@ -180,6 +180,7 @@ export function TrackScene() {
     driveInput.reverse = false;
     // Neues Schadensprotokoll für diese Fahrt
     crashNow.log = newCrash();
+    crashNow.counts = !!race;
     useDriveHud.getState().set({ damage: 0 });
     s.respawn = useDriveHud.getState().respawn;
     if (course) {
@@ -820,6 +821,8 @@ function crashHit(s: { heading: number }, wx: number, wz: number, v: number) {
   // Fahrzeug-x nach vorn = Welt (cos, −sin), Fahrzeug-y nach links = Welt (−sin, −cos)
   const lx = (wx * c - wz * sn) / l;
   const ly = (-wx * sn - wz * c) / l;
+  // Schäden nur bei Rennen um Geld (nicht Probefahrt, nicht Koop-Rennen)
+  if (!crashNow.counts) return;
   const zone = recordImpact(crashNow.log, lx, ly, v);
   if (zone) useDriveHud.getState().set({ damage: crashNow.log.worst });
 }

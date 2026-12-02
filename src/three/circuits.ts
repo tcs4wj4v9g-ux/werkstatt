@@ -7,6 +7,9 @@
  *  - Motodrom Kurpfalz: lange Geraden, Haarnadel, Stadionteil mit Tribünen (wie das alte Hockenheim)
  *  - Hafenkurs Monte Azzurro: eng, Leitplanken direkt am Rand, Haarnadel, am Hafenbecken (wie Monaco)
  *  - Ardennenring: schnell, steiler Anstieg nach der Senke, lange Gerade, schnelle Bögen (wie Spa)
+ * Driftstrecken (breite Fahrbahn, fast nur Kurven):
+ *  - Driftpark Hafenkante: Schlangenlinie aus Wechselkurven hin und zurück, zwei Haarnadeln (wie Ebisu in Japan)
+ *  - Passstraße Hochwald: Bergstraße mit Kehren hinauf und hinunter (wie die japanischen Touge-Pässe)
  * Rallyepisten (ohne Leitplanken, eigener Belag – rutschiger als Asphalt, aber fahrbar):
  *  - Rallye Seenland: Schotter, schnelle Kuppen durch Kiefernwald (wie die Rallye Finnland)
  *  - Rallye Schneewald: festgefahrener Schnee zwischen Schneewällen (wie die Rallye Schweden)
@@ -15,7 +18,10 @@
 import * as THREE from 'three';
 import { driveWorld, mulberry, type DriveWorld, type Obstacle, type RoadSample } from './driveWorld';
 
-export type CircuitId = 'eifel' | 'motodrom' | 'hafen' | 'ardennen' | RallyId;
+export type CircuitId = 'eifel' | 'motodrom' | 'hafen' | 'ardennen' | RallyId | DriftId;
+/** Driftstrecken: breit, kurvig, mit Wechselkurven und Haarnadeln. */
+export type DriftId = 'driftpark' | 'passstrasse';
+export const DRIFT_IDS: DriftId[] = ['driftpark', 'passstrasse'];
 /** Rallyepisten: Schotter (Vorbild Finnland), Schnee (Vorbild Schweden), Matsch (Vorbild Wales). */
 export type RallyId = 'seenland' | 'schneewald' | 'matschtal';
 export const RALLY_IDS: RallyId[] = ['seenland', 'schneewald', 'matschtal'];
@@ -104,6 +110,34 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
     roadWidth: 12,
     runoff: 10,
     trees: 0.9,
+  },
+  driftpark: {
+    name: 'Driftpark Hafenkante',
+    like: 'Ebisu Circuit (Japan)',
+    desc: 'Breite Driftstrecke fast ohne Gerade: Wechselkurven hin, Haarnadel, Wechselkurven zurück – hier fliegt man quer von Kurve zu Kurve.',
+    route: [
+      [0, 0, 0], [90, 0, -45], [170, 0, 15], [250, 0, -50], [330, 0, 10], [410, 0, -55], [490, 0, 5], [570, 0, -60], [650, 0, -10], [740, 0, -80],
+      [770, 0, -190], [700, 0, -270], [620, 0, -215], [540, 0, -300], [460, 0, -235], [380, 0, -315], [300, 0, -250], [220, 0, -330], [140, 0, -265],
+      [50, 0, -335], [-40, 0, -270], [-90, 0, -160], [-60, 0, -60],
+    ],
+    scale: 1,
+    roadWidth: 14,
+    runoff: 6,
+    trees: 0.5,
+  },
+  passstrasse: {
+    name: 'Passstraße Hochwald',
+    like: 'Touge-Pass (Japan)',
+    desc: 'Bergstraße mit Kehren: hinauf durch den Wald, oben über den Kamm und in schnellen Bögen und Haarnadeln wieder hinab.',
+    route: [
+      [0, 0, 0], [140, 4, -20], [230, 9, -90], [180, 14, -170], [60, 18, -150], [-30, 22, -210], [20, 27, -300], [150, 32, -300], [260, 36, -360],
+      [240, 38, -470], [120, 38, -520], [0, 36, -470], [-120, 32, -520], [-240, 27, -470], [-250, 22, -360], [-170, 17, -300], [-250, 12, -210],
+      [-200, 7, -110], [-120, 3, -50],
+    ],
+    scale: 1.15,
+    roadWidth: 13,
+    runoff: 6,
+    trees: 1,
   },
   seenland: {
     name: 'Rallye Seenland',
