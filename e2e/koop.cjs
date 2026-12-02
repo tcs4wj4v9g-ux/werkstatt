@@ -372,6 +372,17 @@ const URL = `${BASE}${BASE.includes('?') ? '&' : '?'}koop=${COOP}|test`;
   const bB = await boardOf(B);
   expect(!!bB['motodrom:drift|Anna'] && !!bB['ost|Ben'] && bB['motodrom:drift|Anna'].v >= 3000 && JSON.stringify(Object.keys(bA).sort().map((k) => [k, bA[k] && bA[k].v])) === JSON.stringify(Object.keys(bB).sort().map((k) => [k, bB[k] && bB[k].v])), 'Gemeinsame Bestenliste bei beiden gleich (Zeiten und Driftpunkte beider Spieler): ' + Object.keys(bB || {}).join(', ') + ' | A: ' + JSON.stringify(await G(A, () => Object.keys(window.__gk.getState().career.board || {}))) + ' B: ' + JSON.stringify(await G(B, () => Object.keys(window.__gk.getState().career.board || {}))));
 
+  // ---------- Personal im Koop: Spieler 1 stellt ein und gibt einen Auftrag, Spieler 2 sieht alles, Ergebnis bei beiden ----------
+  const staffId = await G(A, () => { const g = window.__gk; const s = g.getState(); const c = window.__gkLib.staffCandidates(s.day)[0]; g.setState({ money: Math.max(s.money, 20000) }); for (const z of Object.values(s.cars[0].zones)) void z; g.getState().hireStaff(c.id); return c.id; });
+  await G(A, () => { const g = window.__gk; const s = g.getState(); const cars = [...s.cars]; const c = JSON.parse(JSON.stringify(cars[0])); for (const z of Object.values(c.zones)) z.dirt = 0.9; cars[0] = c; g.setState({ cars }); });
+  await both(A, B);
+  await G(A, (id) => { const g = window.__gk.getState(); g.assignStaff(id, 0); window.__gk.getState().startStaffTask(id, 'wash'); }, staffId);
+  expect(await until(B, (id) => { const e = (window.__gk.getState().career.staff || {})[id]; return !!e && e.bay === 0 && e.task && e.task.kind === 'wash'; }, staffId, 20000), 'Spieler 2 sieht den neuen Mitarbeiter mit Auftrag „Waschen“ an Hebebühne 1');
+  await G(A, () => window.__gk.getState().nextDay(true));
+  expect(await until(B, (id) => { const s = window.__gk.getState(); const e = (s.career.staff || {})[id]; return !!e && !e.task && Math.max(...Object.values(s.cars[0].zones).map((z) => z.dirt)) === 0; }, staffId, 25000), 'Nach dem Tageswechsel bei Spieler 2: Auftrag erledigt, Auto sauber');
+  await G(B, (id) => window.__gk.getState().fireStaff(id), staffId);
+  expect(await until(A, (id) => !(window.__gk.getState().career.staff || {})[id], staffId, 20000), 'Spieler 2 entlässt, Spieler 1 sieht es');
+
   // ---------- Test 7: Wiederbeitritt ----------
   const before = { car: norm((await game(B)).cars[0].components), money: (await game(B)).money, tools: norm((await coop(B)).tools), stand: norm(await G(B, () => window.__gk.getState().cars[15])) };
   await G(A, () => window.__gkCoop.leave()); await G(B, () => window.__gkCoop.leave()); await B.waitForTimeout(600);

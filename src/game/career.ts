@@ -30,9 +30,11 @@ export interface Career {
   racesWon: number;
   /** Bestenliste je Strecke (siehe board.ts). */
   board?: import('./board').Board;
+  /** Mitarbeiter der Werkstatt (siehe staff.ts). */
+  staff?: import('./staff').Staff;
 }
 export const emptyCareer = (): Career => ({
-  bestSale: 0, bestProfit: 0, barnSold: 0, auctionsWon: 0, layouts: [], dieselFixed: 0, turboFixed: 0, severeFixed: 0, dynoRuns: 0, cleanSales: 0, competitionsWon: 0, meetsWon: 0, raceBest: {}, racePaid: {}, racesWon: 0, board: {},
+  bestSale: 0, bestProfit: 0, barnSold: 0, auctionsWon: 0, layouts: [], dieselFixed: 0, turboFixed: 0, severeFixed: 0, dynoRuns: 0, cleanSales: 0, competitionsWon: 0, meetsWon: 0, raceBest: {}, racePaid: {}, racesWon: 0, board: {}, staff: {},
 });
 
 /** Alles, woran ein Erfolg hängen kann. */

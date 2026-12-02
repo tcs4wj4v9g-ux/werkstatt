@@ -423,8 +423,8 @@ function loadState(s: any, entering: boolean) {
   }
   // Bestenliste von Anfang an anlegen: legten zwei Spieler sie beim ersten Rennen gleichzeitig an, ginge ein Eintrag verloren
   const cg = useGame.getState().career;
-  if (cg && !cg.board) {
-    useGame.setState({ career: { ...cg, board: {} } });
+  if (cg && (!cg.board || !cg.staff)) {
+    useGame.setState({ career: { ...cg, board: cg.board ?? {}, staff: cg.staff ?? {} } });
     dirty = true;
   }
   fixOldCars();

@@ -288,6 +288,40 @@ const S = process.env.GK_OUT || __dirname + '/out'; const URL = process.env.GK_U
   const crashed = await G(() => { const c = window.__gk.getState().cars[0]; return { dent: c.zones.front.dent, rad: c.components.radiator.condition }; });
   expect(crashed.dent > 0.5 && crashed.rad === 'defect', 'Unfallschaden aus dem Rennen bleibt nach Abbruch am Auto: Beule vorn ' + crashed.dent + ', Kühler ' + crashed.rad + ' (Tag ' + rday2 + ')');
 
+  // ---------- Personal: einstellen, Stellplatz zuteilen, Aufträge über Tage, Lohn, Verkaufssperre, entlassen ----------
+  await G(() => { const g = window.__gk; const s = g.getState(); const cars = [...s.cars]; const c = window.__gkLib.createCar('bavaria_330', ['plugs', 'brakes', 'muffler'], Math.random, { year: 2004 }); for (const z of Object.values(c.zones)) z.dirt = 0.8; cars[0] = c; const d = window.__gkLib.createCar('renard_twingle', [], Math.random, {}); for (const z of Object.values(d.zones)) z.dirt = 0.9; cars[1] = d; g.setState({ cars, money: 60000, panel: 'computer', race: null, screen: 'garage' }); });
+  await p.waitForTimeout(400);
+  await p.locator('.modal button', { hasText: /^Personal/ }).first().click(); await p.waitForTimeout(300);
+  const p_cands = await p.locator('[data-testid^=hire-]').count();
+  await p.locator('[data-testid^=hire-]').first().click(); await p.waitForTimeout(200);
+  await p.locator('[data-testid^=hire-]').first().click(); await p.waitForTimeout(300);
+  const p_st0 = await G(() => Object.values(window.__gk.getState().career.staff));
+  expect(p_cands === 3 && p_st0.length === 2, 'Zwei von drei Bewerbern eingestellt: ' + p_st0.map((e) => e.name + ' (' + e.level + ')').join(', '));
+  const [p_e1, p_e2] = p_st0;
+  await p.getByTestId('bay-' + p_e1.id).selectOption('0'); await p.waitForTimeout(200);
+  await p.getByTestId('bay-' + p_e2.id).selectOption('1'); await p.waitForTimeout(200);
+  const pm0 = await G(() => window.__gk.getState().money);
+  await p.getByTestId('task-' + p_e1.id + '-repair').click(); await p.waitForTimeout(200);
+  await p.getByTestId('task-' + p_e2.id + '-wash').click(); await p.waitForTimeout(200);
+  const p_busy = await G(() => Object.values(window.__gk.getState().career.staff).map((e) => e.task && e.task.kind));
+  const pm1 = await G(() => window.__gk.getState().money);
+  expect(p_busy.includes('repair') && p_busy.includes('wash') && pm1 < pm0, 'Aufträge vergeben (Reparieren, Waschen), Material bezahlt: ' + (pm0 - pm1) + ' €');
+  await G(() => window.__gk.getState().sell(0)); await p.waitForTimeout(200);
+  expect(!!(await G(() => window.__gk.getState().cars[0])) && /arbeitet gerade/.test(await G(() => window.__gk.getState().toast.text)), 'Auto in Arbeit lässt sich nicht verkaufen');
+  // Tage vergehen: Lohn wird abgezogen, Arbeit wird fertig
+  const p_wage = await G(() => Object.values(window.__gk.getState().career.staff).reduce((a, e) => a + ({ apprentice: 70, journeyman: 130, master: 220 })[e.level], 0));
+  const p_mA = await G(() => window.__gk.getState().money);
+  await G(() => window.__gk.getState().nextDay(true)); await p.waitForTimeout(300);
+  const p_mB = await G(() => window.__gk.getState().money);
+  expect(p_mA - p_mB === p_wage, 'Tageslohn abgezogen: ' + (p_mA - p_mB) + ' €');
+  for (let i = 0; i < 6 && (await G(() => Object.values(window.__gk.getState().career.staff).some((e) => e.task))); i++) { await G(() => window.__gk.getState().nextDay(true)); await p.waitForTimeout(200); }
+  const p_res = await G(() => { const s = window.__gk.getState(); const c0 = s.cars[0]; const c1 = s.cars[1]; return { defects: Object.values(c0.components).filter((c) => c.installed && c.condition === 'defect').length, dirt: Math.max(...Object.values(c1.zones).map((z) => z.dirt)), idle: Object.values(s.career.staff).every((e) => !e.task) }; });
+  expect(p_res.idle && p_res.dirt === 0 && p_res.defects <= 1, 'Aufträge erledigt: Twingo sauber, BMW repariert (übrige Mängel: ' + p_res.defects + ' – ein Lehrling darf einen übersehen)');
+  await p.getByTestId('fire-' + p_e2.id).click(); await p.getByTestId('fire-' + p_e2.id).click(); await p.waitForTimeout(200);
+  expect(Object.keys(await G(() => window.__gk.getState().career.staff)).length === 1, 'Mitarbeiter entlassen');
+  await p.screenshot({ path: S + '/personal.png' });
+  await G(() => { const g = window.__gk; g.getState().fireStaff(Object.keys(g.getState().career.staff)[0]); g.getState().setPanel(null); });
+
   // Speichern und Laden: alles bleibt
   const before = await G(() => { const s = window.__gk.getState(); return JSON.stringify({ m: s.money, a: s.achieved, c: s.career, u: s.upgrades, cars: s.cars.map((c) => c && c.uid), dyno: s.cars[11] && s.cars[11].dyno, meet: s.meet && s.meet.result && s.meet.result.place }); });
   await p.reload(); await p.waitForTimeout(3000);

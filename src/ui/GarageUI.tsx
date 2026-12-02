@@ -1,3 +1,5 @@
+import { StaffTab } from './StaffTab';
+import { daysLeft, TASKS, workerOn } from '../game/staff';
 import { TutorialHint } from './TutorialUI';
 import { useEffect, useState } from 'react';
 import { raceForDay } from '../game/races';
@@ -217,6 +219,14 @@ export function GarageUI() {
         <div className="panel left">
           <h3 className="small">{SLOTS[nearBay].label}: {CAR_MODELS[near.modelId].name}</h3>
           <div className="meta">{near.job ? `Kundenfahrzeug von ${near.job.customer}` : 'Dein Fahrzeug'}</div>
+          {(() => {
+            const w = workerOn(s.career.staff, near.uid);
+            return w?.task ? (
+              <div className="finding" data-testid="worker-on-car">
+                👷 {w.name}: {TASKS[w.task.kind].name} – noch etwa {daysLeft(w.task, w.level)} {daysLeft(w.task, w.level) === 1 ? 'Tag' : 'Tage'}
+              </div>
+            ) : null;
+          })()}
           <h4>Bisher bekannt</h4>
           <div className="meta">{near.observed.length} Symptom(e) beobachtet – Details in der Akte</div>
           {knownDefects(near).length === 0 && <p className="meta">Noch kein Schaden am Bauteil bestätigt.</p>}
@@ -461,7 +471,7 @@ function ObdModal() {
 
 function ComputerModal() {
   const s = useGame();
-  const [tab, setTab] = useState<'market' | 'auctions' | 'mine' | 'collection' | 'jobs' | 'parts' | 'build' | 'career' | 'contests' | 'races' | 'news'>(s.panelBay === RACES_TAB ? 'races' : 'market');
+  const [tab, setTab] = useState<'market' | 'auctions' | 'mine' | 'collection' | 'jobs' | 'staff' | 'parts' | 'build' | 'career' | 'contests' | 'races' | 'news'>(s.panelBay === RACES_TAB ? 'races' : 'market');
   const free = availableSlots(s.upgrades).filter((x) => !s.cars[x.id] && x.kind !== 'wash' && x.kind !== 'paint' && x.kind !== 'garage' && x.kind !== 'expo').length;
   const news = s.events.filter((e) => e.expiresDay >= s.day).length;
   return (
@@ -473,6 +483,7 @@ function ComputerModal() {
           ['mine', 'Meine Autos'],
           ['collection', 'Sammlung'],
           ['jobs', 'Aufträge'],
+          ['staff', `Personal (${Object.keys(s.career.staff ?? {}).length})`],
           ['parts', 'Teile'],
           ['build', 'Ausbau'],
           ['career', `Erfolge (${s.achieved.length})`],
@@ -500,6 +511,7 @@ function ComputerModal() {
       {tab === 'contests' && <ContestsTab />}
       {tab === 'races' && <RacesTab />}
       {tab === 'jobs' && <JobsTab />}
+      {tab === 'staff' && <StaffTab />}
       {tab === 'parts' && <ShopList />}
       {tab === 'build' && <UpgradesTab />}
       {tab === 'news' && <EventsTab />}
