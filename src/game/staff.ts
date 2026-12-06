@@ -24,15 +24,16 @@ export const LEVELS: Record<StaffLevel, { name: string; wage: number; speed: num
   master: { name: 'Meister', wage: 220, speed: 2.4, slip: 0 },
 };
 
-export type TaskKind = 'wash' | 'service' | 'repair' | 'body' | 'revision';
+export type TaskKind = 'ready' | 'wash' | 'service' | 'repair' | 'body' | 'revision';
 export const TASKS: Record<TaskKind, { name: string; desc: string }> = {
+  ready: { name: 'Verkaufsfertig machen', desc: 'Sucht selbst alle Mängel und behebt sie, wartet, beult aus und lackiert wenn nötig, wäscht – danach nur noch Probefahrt und verkaufen' },
   wash: { name: 'Waschen', desc: 'Außen waschen, innen saugen und reinigen' },
   service: { name: 'Wartung', desc: 'Ölwechsel mit Filter, Kühlmittel und Bremsflüssigkeit erneuern' },
   repair: { name: 'Reparieren', desc: 'Alle Mängel suchen und beheben – Ersatzteile werden gekauft' },
   body: { name: 'Ausbeulen & lackieren', desc: 'Beulen und Rost beseitigen, das ganze Auto neu lackieren' },
   revision: { name: 'Motor revidieren', desc: 'Motor ausbauen, komplett überholen, neu aufbauen und wieder einbauen' },
 };
-export const TASK_ORDER: TaskKind[] = ['wash', 'service', 'repair', 'body', 'revision'];
+export const TASK_ORDER: TaskKind[] = ['ready', 'wash', 'service', 'repair', 'body', 'revision'];
 
 export interface StaffTask {
   kind: TaskKind;
@@ -77,6 +78,13 @@ export function taskPlan(car: CarInstance | null, kind: TaskKind, price: (id: Pa
   if (car.junk) return { units: 0, cost: 0, blocker: 'Am Schrottauto wird nicht gearbeitet.' };
   const assembled = isAssembled(car);
   switch (kind) {
+    case 'ready': {
+      if (!assembled) return { units: 0, cost: 0, blocker: 'Das Auto ist teilweise zerlegt – erst zusammenbauen.' };
+      if (car.motor?.cracked) return { units: 0, cost: 0, blocker: 'Der Motorblock ist gerissen – der Motor muss erst getauscht werden.' };
+      // alles, was nötig ist, zusammen (gemeinsam etwas schneller als einzeln)
+      const parts = readyParts(car).map((k) => taskPlan(car, k, price));
+      return { units: Math.round(parts.reduce((u, p) => u + p.units, 0) * 0.85 * 10) / 10, cost: parts.reduce((c, p) => c + p.cost, 0), blocker: null };
+    }
     case 'wash':
       return { units: 0.5, cost: 15, blocker: null };
     case 'service': {
@@ -109,6 +117,23 @@ export function taskPlan(car: CarInstance | null, kind: TaskKind, price: (id: Pa
   }
 }
 
+/** Braucht die Karosserie Arbeit (Beulen, Rost, stumpfer oder fleckiger Lack)? */
+export const bodyNeedsWork = (car: CarInstance) =>
+  BODY_ZONES.some((z) => {
+    const zs = car.zones[z];
+    return (zs.dent ?? 0) > 0.02 || (zs.rust ?? 0) > 0.08 || zs.shine < 0.55;
+  });
+
+/** Was „Verkaufsfertig machen“ an diesem Auto umfasst – der Mitarbeiter entscheidet selbst. */
+export function readyParts(car: CarInstance): Exclude<TaskKind, 'ready' | 'revision'>[] {
+  const out: Exclude<TaskKind, 'ready' | 'revision'>[] = [];
+  if (defectParts(car).length) out.push('repair');
+  if (car.motor !== null) out.push('service');
+  if (bodyNeedsWork(car)) out.push('body');
+  out.push('wash');
+  return out;
+}
+
 /** Defekte, eingebaute Bauteile des Autos. */
 export const defectParts = (car: CarInstance) => defsOf(car).map((d) => d.id).filter((id) => car.components[id]?.installed && car.components[id]?.condition === 'defect');
 
@@ -120,6 +145,15 @@ export function applyTask(car: CarInstance, task: StaffTask, level: StaffLevel, 
     car.components[id] = { ...c, condition: 'ok', known: false, ...(c.health !== undefined ? { health: 100 } : {}) };
   };
   switch (task.kind) {
+    case 'ready': {
+      // Reihenfolge wie in der Werkstatt: reparieren, warten, Karosserie, zuletzt waschen
+      const steps = readyParts(car);
+      const said = steps.map((k) => applyTask(car, { ...task, kind: k, color: undefined }, level, day, rnd));
+      car.testDriven = false;
+      car.dyno = undefined;
+      const missed = said.find((m) => m.includes('übersehen'));
+      return `verkaufsfertig gemacht (${steps.map((k) => TASKS[k].name.toLowerCase()).join(', ')})${missed ? ' – ein Mangel ist allerdings übersehen worden (nochmal prüfen)' : ''} – jetzt Probefahrt und verkaufen`;
+    }
     case 'wash':
       for (const z of Object.values(car.zones)) Object.assign(z, { dirt: 0, step: 0 });
       car.interior = { seats: 0, dash: 0, floor: 0 };

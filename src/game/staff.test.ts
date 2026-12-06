@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTask, candidatesFor, daysLeft, defectParts, LEVELS, taskPlan, wages, workDay, workerOn, type Employee, type Staff } from './staff';
+import { applyTask, bodyNeedsWork, candidatesFor, readyParts, daysLeft, defectParts, LEVELS, taskPlan, wages, workDay, workerOn, type Employee, type Staff } from './staff';
 import { createCar } from './market';
 import { basePartPrice } from './fitment';
 import { activeDefects } from './repair';
@@ -69,4 +69,28 @@ describe('Mitarbeiter', () => {
     expect(workerOn({ e1: { ...emp('master'), task } }, car.uid)?.id).toBe('e1');
     expect(workerOn({ e1: emp('master') }, car.uid)).toBeNull();
   });
+
+  it('Verkaufsfertig: Mitarbeiter findet alle Mängel selbst, wartet, beult aus, wäscht – Probefahrt bleibt dem Spieler', () => {
+    const car = brokenCar();
+    for (const c of Object.values(car.components)) c.known = false;
+    car.zones.front.dent = 0.4;
+    car.zones.left.dirt = 0.8;
+    car.testDriven = true;
+    expect(readyParts(car)).toEqual(['repair', 'service', 'body', 'wash']);
+    const plan = taskPlan(car, 'ready', price);
+    expect(plan.blocker).toBeNull();
+    const sum = (['repair', 'service', 'body', 'wash'] as const).map((k) => taskPlan(car, k, price));
+    expect(plan.cost).toBe(sum.reduce((c, p) => c + p.cost, 0));
+    expect(plan.units).toBeLessThan(sum.reduce((u, p) => u + p.units, 0));
+    const msg = applyTask(car, { kind: 'ready', carUid: car.uid, units: plan.units, done: 0, cost: plan.cost, started: 1 }, 'master', 3);
+    expect(msg).toMatch(/Probefahrt/);
+    expect(activeDefects(car)).toEqual([]);
+    expect(bodyNeedsWork(car)).toBe(false);
+    expect(car.zones.left.dirt).toBe(0);
+    expect(car.fluids.oil.quality).toBe(1);
+    expect(car.testDriven).toBe(false);
+    // heiles, sauberes Auto: nur Wartung und Waschen, kein Lack
+    expect(readyParts(car)).toEqual(['service', 'wash']);
+  });
 });
+

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyCrash, dentLevel, newCrash, recordImpact } from './crash';
+import { applyCrash, damagedSpec, dentLevel, newCrash, recordImpact } from './crash';
+import { vehicleSpec } from './vehicle';
 import { createCar, valuate } from './market';
 import { activeDefects } from './repair';
 import { paintAction } from './detail';
@@ -51,4 +52,21 @@ describe('Unfallschäden', () => {
     const car = fresh();
     expect(applyCrash(car, newCrash())).toBe('');
   });
+
+  it('Folgen im Rennen: Beulen mehr Luftwiderstand, Kühler weniger Drehmoment, Spurstange zieht – Auto selbst unverändert', () => {
+    const car = fresh();
+    const base = vehicleSpec(car);
+    const log = newCrash();
+    expect(damagedSpec(base, log).note).toBe('');
+    recordImpact(log, 1, 0.5, 12, () => 0.1);
+    const d = damagedSpec(base, log);
+    expect(d.spec.dragArea).toBeGreaterThan(base.dragArea);
+    expect(d.spec.torque[0].nm).toBeLessThan(base.torque[0].nm);
+    expect(Math.abs(d.spec.faults.pull)).toBeGreaterThan(0);
+    expect(d.note).toMatch(/Kühler/);
+    // Basisdaten und Auto bleiben heil
+    expect(base.faults.pull).toBe(0);
+    expect(activeDefects(car)).toEqual([]);
+  });
 });
+

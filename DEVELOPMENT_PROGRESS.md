@@ -964,3 +964,23 @@ Recherche (Quellen u. a. Wikipedia „Crossplane“, Slashgear/Jalopnik zu Boxer
 - **Halle:** Der Mitarbeiter steht als Figur an der Fahrertür seines Platzes, bei der Arbeit vorgebeugt, mit Namensschild und Auftrag. Die Fahrzeugleiste zeigt „👷 Name: Auftrag – noch etwa X Tage“.
 - **Koop:** gespeichert in `career.staff` und je Mitarbeiter einzeln abgeglichen. Alle Mitglieder sehen und steuern dasselbe Personal. Den Tageswechsel (Lohn, Arbeit) rechnet nur ein Gerät. Keine Änderung am Server.
 - Tests: `staff.test.ts`, `karriere.cjs` (einstellen, zuteilen, Aufträge, Verkaufssperre, Lohn, fertig, entlassen), `koop.cjs` (Spieler 2 sieht Mitarbeiter und Auftrag, Ergebnis nach dem Tageswechsel, Entlassung kommt an).
+
+## Rennschäden einstellbar, Mitarbeiter-Auftrag „Verkaufsfertig machen“
+
+- **Schäden im Rennen** (Computer → Rennen, Einstellung je Gerät, `gk-racedamage`):
+  - **Nur im Rennen** (Standard): Treffer wirken sofort im laufenden Rennen (`damagedSpec` in `crash.ts`):
+    - Beulen: Luftwiderstand +12 % je volle Beule, höchstens +35 %.
+    - Kühler: −14 % Drehmoment, Dampf.
+    - Querlenker/Spurstange: Lenkung zieht zur getroffenen Seite und hat Spiel.
+    - Die Anzeige nennt die Folgen („– nur in diesem Rennen“). Nach dem Rennen ist das Auto unverändert.
+  - **Bleibend:** wie bisher, Beulen und defekte Teile bleiben und müssen repariert werden.
+  - **Aus:** keine Schäden.
+  - Probefahrt und Koop-Rennen bleiben wie bisher ohne Schäden.
+- **Verkaufsfertig machen** (erster, hervorgehobener Auftrag im Reiter „Personal“): Der Mitarbeiter entscheidet selbst, was nötig ist (`readyParts`):
+  - alle Mängel reparieren, auch unbekannte (Lehrlinge übersehen weiterhin manchmal einen),
+  - Wartung,
+  - Ausbeulen und Lackieren, wenn Beulen, Rost oder stumpfer Lack da sind (Farbe bleibt),
+  - Waschen.
+  - Umfang: Summe der Einzelaufträge × 0,85. Kosten: Summe der Einzelaufträge.
+  - Danach ist die Probefahrt offen: Der Spieler fährt Probe und verkauft.
+- Tests: `crash.test.ts` (Folgen im Rennen, Auto bleibt heil), `staff.test.ts` (Verkaufsfertig), `karriere.cjs` (Standard ohne bleibenden Schaden, „Bleibend“ mit Schaden, Einstellung gespeichert, Mitarbeiter macht ein Auto verkaufsfertig).

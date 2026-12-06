@@ -18,6 +18,10 @@ export function StaffTab() {
         beim Start, den Lohn jeden Tag. Ein Auto in Arbeit lässt sich nicht verkaufen und nicht fahren. Lehrlinge sind günstig, aber langsam und
         übersehen schon mal einen Mangel; Meister sind teuer und schnell.
       </p>
+      <p className="meta">
+        Am einfachsten: <b>Verkaufsfertig machen</b> – der Mitarbeiter sucht selbst alle Mängel und behebt sie, wartet das Auto, beult aus und lackiert,
+        wenn nötig, und wäscht es. Du machst danach nur noch die Probefahrt und verkaufst.
+      </p>
       <div className="bigline" data-testid="staff-wages">
         👷 {staff.length}/{MAX_STAFF} Mitarbeiter · Löhne {eur(wages(s.career.staff))} je Tag
       </div>
@@ -82,7 +86,7 @@ function StaffRow({ e }: { e: Employee }) {
           {TASK_ORDER.map((k) => {
             const plan = taskPlan(car ?? null, k, (p, c) => partPrice(s, p, c));
             return (
-              <button key={k} className="btn" data-testid={`task-${e.id}-${k}`} disabled={!!plan.blocker} title={plan.blocker ?? TASKS[k].desc} onClick={() => s.startStaffTask(e.id, k, k === 'body' ? color : undefined)}>
+              <button key={k} className={`btn${k === 'ready' ? ' primary' : ''}`} data-testid={`task-${e.id}-${k}`} disabled={!!plan.blocker} title={plan.blocker ?? TASKS[k].desc} onClick={() => s.startStaffTask(e.id, k, k === 'body' ? color : undefined)}>
                 {TASKS[k].name}
                 {!plan.blocker && <span className="meta"> · {eur(plan.cost)} · {Math.max(1, Math.ceil(plan.units / LEVELS[e.level].speed - 1e-9))} T.</span>}
               </button>
