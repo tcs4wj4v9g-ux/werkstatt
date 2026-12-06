@@ -13,6 +13,7 @@ import { RARITY_NAMES } from '../game/market';
 import { performance, powerCurve } from '../game/performance';
 import { contestScore, meetBlocker, meetScore } from '../game/contests';
 import { useGame } from '../game/store';
+import { RACE_DAMAGE_LABEL, raceDamage, type RaceDamage } from '../game/crash';
 import { eur, Modal } from './common';
 
 /** Erfolge: einmalige Belohnungen, die nach Neuladen nicht erneut ausgezahlt werden. */
@@ -238,6 +239,7 @@ export function RacesTab() {
         <b>Driftwettbewerb</b> (Punkte für Driftwinkel × Tempo, lange Ketten erhöhen die Kombo – Driftreifen, Sperre oder verschweißtes Differential
         und Lenkwinkel-Kit helfen; ESP ist dabei aus). Das Wetter des Tages ({weatherLabel(s.day)}) macht die Straße nass oder glatt.
       </p>
+      <RaceDamageSetting />
       <CoopRacePanel />
       <Leaderboard />
       {!race && <p className="bigline">Heute ist kein Rennen.</p>}
@@ -283,6 +285,32 @@ export function RacesTab() {
         </div>
       ))}
     </>
+  );
+}
+
+const RD_HINT: Record<RaceDamage, string> = {
+  race: 'Treffer bremsen das laufende Rennen (Beulen, Kühler, Lenkung) – danach ist das Auto wieder heil.',
+  keep: 'Beulen und kaputte Teile bleiben nach dem Rennen am Auto und müssen repariert werden.',
+  off: 'Keine Unfallschäden.',
+};
+/** Einstellung „Schäden im Rennen“ (nur auf diesem Gerät). */
+function RaceDamageSetting() {
+  const [m, setM] = useState<RaceDamage>(raceDamage.mode);
+  return (
+    <div className="shop-row col" data-testid="race-damage">
+      <b>Schäden im Rennen</b>
+      <div className="row wrap" role="group">
+        {(Object.keys(RACE_DAMAGE_LABEL) as RaceDamage[]).map((k) => (
+          <button key={k} className={`btn ${m === k ? 'primary' : ''}`} data-testid={`race-damage-${k}`} onClick={() => {
+              raceDamage.set(k);
+              setM(k);
+            }}>
+            {RACE_DAMAGE_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      <div className="meta">{RD_HINT[m]}</div>
+    </div>
   );
 }
 

@@ -54,6 +54,8 @@ interface DriveHud {
   driftLost: number;
   /** Stärkster Einschlag dieser Fahrt (m/s, 0 = kein Schaden) – für den Schadenshinweis. */
   damage: number;
+  /** Spürbare Folgen der Treffer im laufenden Rennen (kurz). */
+  damageNote: string;
   camera: DriveCamera;
   set(p: Partial<DriveHud>): void;
 }
@@ -87,6 +89,7 @@ export const useDriveHud = create<DriveHud>((set) => ({
   driftCombo: 1,
   driftLost: 0,
   damage: 0,
+  damageNote: '',
   camera: 'chase',
   set: (p) => set(p),
 }));

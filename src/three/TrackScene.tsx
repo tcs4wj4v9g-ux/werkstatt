@@ -13,9 +13,9 @@ import { activeDefects } from '../game/repair';
 import { engineAudio, roadAudio } from '../game/audio';
 import { soundProfile } from '../game/diagnosis';
 import { useGame } from '../game/store';
-import { initialState, stepVehicle, surfaceGrip, vehicleSpec, type VehicleState } from '../game/vehicle';
+import { initialState, stepVehicle, surfaceGrip, vehicleSpec, type VehicleSpec, type VehicleState } from '../game/vehicle';
 import { offRoadCond, roadCond, seasonOf, weatherOf } from '../game/grip';
-import { crashNow, newCrash, recordImpact } from '../game/crash';
+import { crashNow, damagedSpec, newCrash, raceDamage, recordImpact } from '../game/crash';
 import { CarModel } from './CarModel';
 import { CarLite } from './CarLite';
 import { CarShadow, DriveSky, HAZE, Precip } from './DriveSky';
@@ -92,6 +92,15 @@ export function TrackScene() {
     return { dull, haze, fog, cover: weather === 'sun' ? 0 : weather === 'cloudy' ? 0.6 : 1, snowy: weather === 'snow' || road.cls === 'snow' };
   }, [weather, road]);
   const spec = useMemo(() => vehicleSpec(car), [car]);
+  /** Fahrdaten mit den Folgen der Treffer im laufenden Rennen (null = unbeschädigt). */
+  const hurt = useRef<VehicleSpec | null>(null);
+  /** Einschlag werten; spürbare Folgen gelten sofort für den Rest der Fahrt. */
+  const onHit = (s: { heading: number }, wx: number, wz: number, v: number) => {
+    if (!crashHit(s, wx, wz, v)) return;
+    const d = damagedSpec(spec, crashNow.log);
+    hurt.current = d.spec;
+    useDriveHud.getState().set({ damage: crashNow.log.worst, damageNote: d.note });
+  };
   // Klangeigenschaften für Lastwechsel: Turbo (Abblasen), Sportauspuff bzw. Tuning (Fehlzündungen im Schub, 0…1)
   const sound = useMemo(() => {
     const has = (c: string, v: string) => car.components[c]?.installed && car.components[c]?.variant === v;
@@ -174,14 +183,15 @@ export function TrackScene() {
     camera.far = G.view;
     camera.updateProjectionMatrix();
     camPos.current.set(s.x - Math.cos(s.heading) * 7, s.y + 2.6, s.z + Math.sin(s.heading) * 7);
-    (window as any).__gkDrive = { sim: s, samples: world.samples, input: driveInput, spec, spin: spinVis.current, crash: crashNow };
+    (window as any).__gkDrive = { sim: s, samples: world.samples, input: driveInput, spec, spin: spinVis.current, crash: crashNow, get hurt() { return hurt.current; } };
     driveInput.steer = driveInput.throttle = driveInput.brake = 0;
     driveInput.handbrake = false;
     driveInput.reverse = false;
     // Neues Schadensprotokoll für diese Fahrt
     crashNow.log = newCrash();
-    crashNow.counts = !!race;
-    useDriveHud.getState().set({ damage: 0 });
+    crashNow.counts = !!race && raceDamage.mode !== 'off';
+    hurt.current = null;
+    useDriveHud.getState().set({ damage: 0, damageNote: '' });
     s.respawn = useDriveHud.getState().respawn;
     if (course) {
       s.near = mySlot ? mySlot.near : course.start;
@@ -309,7 +319,7 @@ export function TrackScene() {
     if (coop) s.raceT = s.done ? s.raceT : (syncedNow() - coop.startAt) / 1000;
     else if (course && !s.done) s.raceT += dt;
     const held = course && s.raceT < 0;
-    stepVehicle(spec, s, held ? { ...driveInput, brake: 0, handbrake: false } : driveInput, { grade, ...surface }, dt);
+    stepVehicle(hurt.current ?? spec, s, held ? { ...driveInput, brake: 0, handbrake: false } : driveInput, { grade, ...surface }, dt);
     if (held) {
       // Am Start festhalten (wie mit getretener Kupplung): erster Gang, Gas lässt nur die Drehzahl steigen
       s.vx = 0;
@@ -369,7 +379,7 @@ export function TrackScene() {
         roadAudio.hit('bump');
         s.bump = 0.5;
         const o = nearestOther(s, bodies.slice(1).map((b) => b.st));
-        if (o) crashHit(s, o.wx, o.wz, coopHit);
+        if (o) onHit(s, o.wx, o.wz, coopHit);
       }
     }
 
@@ -416,7 +426,7 @@ export function TrackScene() {
         roadAudio.hit('bump');
         s.bump = 0.5;
         const o = nearestOther(s, npcs.map((c) => c.st));
-        if (o) crashHit(s, o.wx, o.wz, hit);
+        if (o) onHit(s, o.wx, o.wz, hit);
       }
       // Gegner zeichnen
       npcs.forEach((c, k) => {
@@ -442,7 +452,7 @@ export function TrackScene() {
         const wvx = s.vx * ch - s.vy * shh;
         const wvz = -(s.vx * shh + s.vy * ch);
         const vIn = wvx * p.nx * side + wvz * p.nz * side;
-        if (vIn > 0) crashHit(s, p.nx * side, p.nz * side, vIn);
+        if (vIn > 0) onHit(s, p.nx * side, p.nz * side, vIn);
       }
       const push = after.lateral - side * limit;
       s.x -= p.nx * push;
@@ -489,7 +499,7 @@ export function TrackScene() {
           if (s.bump <= 0 && -vn > 1.5) {
             roadAudio.hit('bump');
             s.bump = 0.6;
-            crashHit(s, -nx, -nz, -vn);
+            onHit(s, -nx, -nz, -vn);
           }
         }
       }
@@ -822,9 +832,9 @@ function crashHit(s: { heading: number }, wx: number, wz: number, v: number) {
   const lx = (wx * c - wz * sn) / l;
   const ly = (-wx * sn - wz * c) / l;
   // Schäden nur bei Rennen um Geld (nicht Probefahrt, nicht Koop-Rennen)
-  if (!crashNow.counts) return;
+  if (!crashNow.counts) return null;
   const zone = recordImpact(crashNow.log, lx, ly, v);
-  if (zone) useDriveHud.getState().set({ damage: crashNow.log.worst });
+  return zone;
 }
 /** Richtung zum nächsten anderen Auto (für Berührungen im Rennen). */
 function nearestOther(s: { x: number; z: number }, others: { x: number; z: number }[]) {

@@ -8,6 +8,7 @@
  */
 import type { CarInstance, ZoneId } from './types';
 import { defsOf } from './data/components';
+import type { VehicleSpec } from './vehicle';
 
 export interface CrashLog {
   /** Beulenzuwachs je Bereich (0…1). */
@@ -81,3 +82,67 @@ export const dentLevel = (car: Pick<CarInstance, 'zones'>) => {
   const z = ['front', 'rear', 'left', 'right'] as const;
   return z.reduce((s, k) => s + (car.zones[k]?.dent ?? 0), 0) / z.length;
 };
+
+/**
+ * Einstellung „Schäden im Rennen“ (nur auf diesem Gerät):
+ *  - `race` (Standard): Treffer bremsen das laufende Rennen (Beulen = mehr Luftwiderstand, Kühler = weniger Leistung,
+ *    Spurstange/Querlenker = Lenkung zieht) – danach ist das Auto wieder wie vorher, nichts muss repariert werden.
+ *  - `keep`: Schäden bleiben am Auto (Beulen, defekte Teile) und müssen repariert werden.
+ *  - `off`: keine Schäden.
+ */
+export type RaceDamage = 'race' | 'keep' | 'off';
+const RD_KEY = 'gk-racedamage';
+const readRD = (): RaceDamage => {
+  try {
+    const v = localStorage.getItem(RD_KEY);
+    return v === 'keep' || v === 'off' ? v : 'race';
+  } catch {
+    return 'race';
+  }
+};
+export const raceDamage = {
+  mode: (typeof localStorage !== 'undefined' ? readRD() : 'race') as RaceDamage,
+  set(m: RaceDamage) {
+    this.mode = m;
+    try {
+      localStorage.setItem(RD_KEY, m);
+    } catch {
+      /* privates Fenster: nur für diese Sitzung */
+    }
+  },
+};
+export const RACE_DAMAGE_LABEL: Record<RaceDamage, string> = { race: 'Nur im Rennen', keep: 'Bleibend', off: 'Aus' };
+
+/**
+ * Fahrdaten mit den Folgen der bisherigen Treffer (für das laufende Rennen). Liefert die neuen Daten und eine kurze
+ * Beschreibung für die Anzeige.
+ */
+export function damagedSpec(base: VehicleSpec, log: CrashLog): { spec: VehicleSpec; note: string } {
+  const dent = (Object.values(log.dents) as number[]).reduce((s, d) => s + d, 0);
+  const has = (p: string) => log.parts.some((x) => x.startsWith(p));
+  const radiator = log.parts.includes('radiator');
+  const left = log.parts.some((x) => x.endsWith('_fl'));
+  const right = log.parts.some((x) => x.endsWith('_fr'));
+  const steer = left || right;
+  const notes: string[] = [];
+  if (dent > 0.05) notes.push('Beulen bremsen');
+  if (radiator) notes.push('Kühler – weniger Leistung');
+  if (steer) notes.push('Lenkung zieht');
+  if (log.parts.includes('muffler')) notes.push('Auspuff lose');
+  const f = base.faults;
+  const pull = steer ? (left && !right ? 0.05 : right && !left ? -0.05 : 0.02) : 0;
+  return {
+    spec: {
+      ...base,
+      dragArea: base.dragArea * (1 + Math.min(0.35, dent * 0.12)),
+      torque: radiator ? base.torque.map((t) => ({ ...t, nm: t.nm * 0.86 })) : base.torque,
+      faults: {
+        ...f,
+        pull: f.pull + pull,
+        play: Math.max(f.play, steer ? (has('tie') ? 0.07 : 0.045) : 0),
+        smoke: f.smoke || radiator,
+      },
+    },
+    note: notes.join(', '),
+  };
+}

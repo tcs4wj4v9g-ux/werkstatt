@@ -15,7 +15,7 @@ import { DEFECTS } from './data/defects';
 import { FLUID_PRODUCTS } from './data/fluids';
 import { PARTS } from './data/parts';
 import { availableSlots, isJunk, isLift, isShowcase, isStand, SHOWROOM_BONUS, SLOT_COUNT, SLOTS, STAND_SLOT, STAND_SLOTS, UPGRADES, type UpgradeId } from './data/workshop';
-import { applyCrash, crashNow, newCrash } from './crash';
+import { applyCrash, crashNow, newCrash, raceDamage } from './crash';
 import { candidatesFor, daysLeft, LEVELS, MAX_STAFF, TASKS, taskPlan, wages, workDay, workerOn, type TaskKind } from './staff';
 import { boardNews, boardWho, recordBoard } from './board';
 import { createZones, PAINT_COLORS, PAINT_TOOLS, paintAction, WASH_TOOLS, washAction } from './detail';
@@ -1204,8 +1204,9 @@ export const useGame = create<GameState>()(
         },
 
         finishRace: (time, grid, points) => {
-          // Unfallschäden nur bei Rennen um Geld – Koop-Rennen und Drift-Duelle lassen das Auto heil
-          if (!get().race?.coop) bankCrash(get, set, get().race?.bay ?? get().driveBay);
+          // Unfallschäden nur bei Rennen um Geld – Koop-Rennen und Drift-Duelle lassen das Auto heil.
+          // Bleibend nur, wenn so eingestellt; sonst wirkten die Treffer nur im Rennen selbst.
+          if (!get().race?.coop && raceDamage.mode === 'keep') bankCrash(get, set, get().race?.bay ?? get().driveBay);
           else crashNow.log = newCrash();
           const s = get();
           const run = s.race;

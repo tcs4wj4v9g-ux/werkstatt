@@ -278,15 +278,31 @@ const S = process.env.GK_OUT || __dirname + '/out'; const URL = process.env.GK_U
   expect((await G(() => window.__gkDrive.crash.counts)) === false, 'Probefahrt: Einschläge zählen nicht als Schaden');
   await p.getByTestId('drive-end').click(); await p.waitForTimeout(1000);
   expect(!(await G(() => window.__gk.getState().cars[0].zones.front.dent)), 'Nach der Probefahrt keine Beule');
-  const rday2 = await G(() => { const L = window.__gkLib; const g = window.__gk; const s = g.getState(); let d = s.day + 1; while (!(L.raceForDay(d) && L.raceForDay(d).kind === 'grid')) d++; const cars = [...s.cars]; const c = L.createCar('renard_twingle', [], Math.random, {}); for (const k of Object.keys(c.components)) c.components[k].condition = 'ok'; c.fluids.oil.level = 4; cars[0] = c; g.setState({ day: d, cars, money: Math.max(s.money, 40000) }); g.getState().startRace(0); return d; });
-  // erst wenn die Rennszene aufgebaut ist (sie legt ein neues Schadensprotokoll an)
-  for (let i = 0; i < 60 && !(await G(() => window.__gk.getState().screen === 'track' && window.__gkDrive && window.__gkDrive.crash.counts)); i++) await p.waitForTimeout(250);
-  await p.waitForTimeout(500);
-  await G(() => { const l = window.__gkDrive.crash.log; l.dents.front = 0.6; l.parts.push('radiator'); l.worst = 14; });
-  expect((await G(() => window.__gk.getState().screen === 'track' && window.__gkDrive.crash.counts)) === true, 'Rennen um Geld: Einschläge zählen (' + (await G(() => window.__gk.getState().screen + ' – ' + (window.__gk.getState().toast || {}).text)) + ')');
-  await p.getByTestId('drive-end').click(); await p.waitForTimeout(1200);
-  const crashed = await G(() => { const c = window.__gk.getState().cars[0]; return { dent: c.zones.front.dent, rad: c.components.radiator.condition }; });
-  expect(crashed.dent > 0.5 && crashed.rad === 'defect', 'Unfallschaden aus dem Rennen bleibt nach Abbruch am Auto: Beule vorn ' + crashed.dent + ', Kühler ' + crashed.rad + ' (Tag ' + rday2 + ')');
+  // Einstellung „Schäden im Rennen“: Standard „Nur im Rennen“ – danach ist das Auto heil; „Bleibend“ – der Schaden bleibt
+  const raceOnce = async () => {
+    const d = await G(() => { const L = window.__gkLib; const g = window.__gk; const s = g.getState(); let d = s.day + 1; while (!(L.raceForDay(d) && L.raceForDay(d).kind === 'grid')) d++; const cars = [...s.cars]; const c = L.createCar('renard_twingle', [], Math.random, {}); for (const k of Object.keys(c.components)) c.components[k].condition = 'ok'; for (const z of Object.values(c.zones)) z.dent = 0; c.fluids.oil.level = 4; cars[0] = c; g.setState({ day: d, cars, money: Math.max(s.money, 40000), panel: null }); g.getState().startRace(0); return d; });
+    // erst wenn die Rennszene aufgebaut ist (sie legt ein neues Schadensprotokoll an)
+    for (let i = 0; i < 60 && !(await G(() => window.__gk.getState().screen === 'track' && window.__gkDrive && window.__gkDrive.crash.counts)); i++) await p.waitForTimeout(250);
+    await p.waitForTimeout(500);
+    await G(() => { const l = window.__gkDrive.crash.log; l.dents.front = 0.6; l.parts.push('radiator'); l.worst = 14; });
+    expect((await G(() => window.__gk.getState().screen === 'track' && window.__gkDrive.crash.counts)) === true, 'Rennen um Geld: Einschläge zählen (' + (await G(() => window.__gk.getState().screen + ' – ' + (window.__gk.getState().toast || {}).text)) + ')');
+    await p.getByTestId('drive-end').click(); await p.waitForTimeout(1200);
+    return { day: d, ...(await G(() => { const c = window.__gk.getState().cars[0]; return { dent: c.zones.front.dent, rad: c.components.radiator.condition }; })) };
+  };
+  const setDamage = async (mode) => {
+    await G(() => window.__gk.getState().setPanel('computer')); await p.waitForTimeout(300);
+    await p.locator('.modal button', { hasText: /^Rennen/ }).first().click(); await p.waitForTimeout(300);
+    await p.getByTestId('race-damage-' + mode).click(); await p.waitForTimeout(150);
+    await G(() => window.__gk.getState().setPanel(null)); await p.waitForTimeout(200);
+  };
+  const soft = await raceOnce();
+  expect(!soft.dent && soft.rad === 'ok', 'Standard „Nur im Rennen“: nach dem Rennen ist das Auto heil (Beule ' + soft.dent + ', Kühler ' + soft.rad + ', Tag ' + soft.day + ')');
+  await setDamage('keep');
+  const crashed = await raceOnce();
+  expect(crashed.dent > 0.5 && crashed.rad === 'defect', '„Bleibend“: Unfallschaden aus dem Rennen bleibt nach Abbruch am Auto: Beule vorn ' + crashed.dent + ', Kühler ' + crashed.rad + ' (Tag ' + crashed.day + ')');
+  await setDamage('off');
+  expect((await G(() => localStorage.getItem('gk-racedamage'))) === 'off', 'Einstellung „Aus“ gespeichert');
+  await setDamage('race');
 
   // ---------- Personal: einstellen, Stellplatz zuteilen, Aufträge über Tage, Lohn, Verkaufssperre, entlassen ----------
   await G(() => { const g = window.__gk; const s = g.getState(); const cars = [...s.cars]; const c = window.__gkLib.createCar('bavaria_330', ['plugs', 'brakes', 'muffler'], Math.random, { year: 2004 }); for (const z of Object.values(c.zones)) z.dirt = 0.8; cars[0] = c; const d = window.__gkLib.createCar('renard_twingle', [], Math.random, {}); for (const z of Object.values(d.zones)) z.dirt = 0.9; cars[1] = d; g.setState({ cars, money: 60000, panel: 'computer', race: null, screen: 'garage' }); });
@@ -301,11 +317,11 @@ const S = process.env.GK_OUT || __dirname + '/out'; const URL = process.env.GK_U
   await p.getByTestId('bay-' + p_e1.id).selectOption('0'); await p.waitForTimeout(200);
   await p.getByTestId('bay-' + p_e2.id).selectOption('1'); await p.waitForTimeout(200);
   const pm0 = await G(() => window.__gk.getState().money);
-  await p.getByTestId('task-' + p_e1.id + '-repair').click(); await p.waitForTimeout(200);
+  await p.getByTestId('task-' + p_e1.id + '-ready').click(); await p.waitForTimeout(200);
   await p.getByTestId('task-' + p_e2.id + '-wash').click(); await p.waitForTimeout(200);
   const p_busy = await G(() => Object.values(window.__gk.getState().career.staff).map((e) => e.task && e.task.kind));
   const pm1 = await G(() => window.__gk.getState().money);
-  expect(p_busy.includes('repair') && p_busy.includes('wash') && pm1 < pm0, 'Aufträge vergeben (Reparieren, Waschen), Material bezahlt: ' + (pm0 - pm1) + ' €');
+  expect(p_busy.includes('ready') && p_busy.includes('wash') && pm1 < pm0, 'Aufträge vergeben (Verkaufsfertig machen, Waschen), Material bezahlt: ' + (pm0 - pm1) + ' €');
   await G(() => window.__gk.getState().sell(0)); await p.waitForTimeout(200);
   expect(!!(await G(() => window.__gk.getState().cars[0])) && /arbeitet gerade/.test(await G(() => window.__gk.getState().toast.text)), 'Auto in Arbeit lässt sich nicht verkaufen');
   // Tage vergehen: Lohn wird abgezogen, Arbeit wird fertig
@@ -314,9 +330,9 @@ const S = process.env.GK_OUT || __dirname + '/out'; const URL = process.env.GK_U
   await G(() => window.__gk.getState().nextDay(true)); await p.waitForTimeout(300);
   const p_mB = await G(() => window.__gk.getState().money);
   expect(p_mA - p_mB === p_wage, 'Tageslohn abgezogen: ' + (p_mA - p_mB) + ' €');
-  for (let i = 0; i < 6 && (await G(() => Object.values(window.__gk.getState().career.staff).some((e) => e.task))); i++) { await G(() => window.__gk.getState().nextDay(true)); await p.waitForTimeout(200); }
-  const p_res = await G(() => { const s = window.__gk.getState(); const c0 = s.cars[0]; const c1 = s.cars[1]; return { defects: Object.values(c0.components).filter((c) => c.installed && c.condition === 'defect').length, dirt: Math.max(...Object.values(c1.zones).map((z) => z.dirt)), idle: Object.values(s.career.staff).every((e) => !e.task) }; });
-  expect(p_res.idle && p_res.dirt === 0 && p_res.defects <= 1, 'Aufträge erledigt: Twingo sauber, BMW repariert (übrige Mängel: ' + p_res.defects + ' – ein Lehrling darf einen übersehen)');
+  for (let i = 0; i < 9 && (await G(() => Object.values(window.__gk.getState().career.staff).some((e) => e.task))); i++) { await G(() => window.__gk.getState().nextDay(true)); await p.waitForTimeout(200); }
+  const p_res = await G(() => { const s = window.__gk.getState(); const c0 = s.cars[0]; const c1 = s.cars[1]; return { defects: Object.values(c0.components).filter((c) => c.installed && c.condition === 'defect').length, dirt: Math.max(...Object.values(c1.zones).map((z) => z.dirt)), dirt0: Math.max(...Object.values(c0.zones).map((z) => z.dirt)), oil: c0.fluids.oil.quality, td: !!c0.testDriven, idle: Object.values(s.career.staff).every((e) => !e.task) }; });
+  expect(p_res.idle && p_res.dirt === 0 && p_res.dirt0 === 0 && p_res.oil === 1 && !p_res.td && p_res.defects <= 1, 'Aufträge erledigt: Twingo sauber, BMW verkaufsfertig – repariert, gewartet, gewaschen, Probefahrt offen (übrige Mängel: ' + p_res.defects + ' – ein Lehrling darf einen übersehen)');
   await p.getByTestId('fire-' + p_e2.id).click(); await p.getByTestId('fire-' + p_e2.id).click(); await p.waitForTimeout(200);
   expect(Object.keys(await G(() => window.__gk.getState().career.staff)).length === 1, 'Mitarbeiter entlassen');
   await p.screenshot({ path: S + '/personal.png' });
