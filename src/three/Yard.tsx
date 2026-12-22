@@ -4,7 +4,8 @@ import { SLOTS, slotAvailable } from '../game/data/workshop';
 import { useGame } from '../game/store';
 import { Interactable } from './Interactable';
 import { BAY_Z, DOOR_HALF, RAMP_GATE, ROOM, YARD } from './player';
-import { doorTexture, textTexture, wallTexture, asphaltTexture } from './textures';
+import { groundMaterial, Trees } from './nature';
+import { doorTexture, grassDetailTexture, textTexture, wallTexture, asphaltTexture } from './textures';
 
 type V3 = [number, number, number];
 const H = ROOM.height;
@@ -28,6 +29,20 @@ function Sign({ text, p, rot = [0, 0, 0], size, bg = '#16181d', fg = '#f2f3f5' }
   );
 }
 
+const planes = new Map<string, THREE.BufferGeometry>();
+/** Rechteck in der Bodenebene, Bildkoordinaten nach Weltmaß (4,5 m je Kachel) – angrenzende Stücke passen nahtlos zusammen. */
+function worldPlane(x0: number, x1: number, z0: number, z1: number) {
+  const key = [x0, x1, z0, z1].join();
+  let g = planes.get(key);
+  if (!g) {
+    g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (x0 + uv.getX(i) * (x1 - x0)) / 4.5, -(z1 - uv.getY(i) * (z1 - z0)) / 4.5);
+    planes.set(key, g);
+  }
+  return g;
+}
+
 /** Hof vor der Halle: wächst sichtbar mit den gekauften Ausbaustufen. */
 export function Yard() {
   const upgrades = useGame((s) => s.upgrades);
@@ -42,9 +57,24 @@ export function Yard() {
     const door = doorTexture().clone();
     door.repeat.set(1, 0.5);
     door.needsUpdate = true;
-    return { asphalt, wall, door };
+    const meadow = groundMaterial(grassDetailTexture(), { color: '#626d48' });
+    return { asphalt, wall, door, meadow };
   }, []);
   const has = (id: string) => upgrades.includes(id as never);
+  const pro = has('loc_pro');
+  const hq = has('loc_hq');
+  const trees = useMemo(() => {
+    // Wo Halle 2 bzw. der Showroom steht, wächst kein Baum mehr.
+    const near = [-20, -15, -9, -6].flatMap((x, i) =>
+      [YARD.minZ - 4, YARD.maxZ + 4].filter((z) => x < -8 || !(z < 0 ? pro : hq)).map((z) => ({ x: x + (i % 2), z: z + (z < 0 ? -1 : 1) * (i % 3), h: 6.5 + ((i * 7) % 4), conifer: i % 2 === 1 })),
+    );
+    const far = Array.from({ length: 60 }, (_, i) => {
+      const a = Math.PI * (0.52 + (i / 59) * 0.96);
+      const d = 46 + 24 * Math.abs(Math.sin(i * 2.3));
+      return { x: -14 + Math.cos(a) * d, z: Math.sin(a) * d, h: 9 + 6 * Math.abs(Math.sin(i * 4.1)), conifer: i % 3 !== 0 };
+    });
+    return [...near, ...far];
+  }, [pro, hq]);
   const yw = YARD.maxX - YARD.minX;
   const yd = YARD.maxZ - YARD.minZ;
   const ycx = (YARD.maxX + YARD.minX) / 2;
@@ -70,18 +100,15 @@ export function Yard() {
       {/* Gelände */}
       {/* Wiese mit Aussparung für die Rampe zur Tiefgarage */}
       {grass.map(([x0, x1, z0, z1]) => (
-        <mesh key={`${x0}${z0}`} rotation={[-Math.PI / 2, 0, 0]} position={[(x0 + x1) / 2, -0.02, (z0 + z1) / 2]}>
-          <planeGeometry args={[x1 - x0, z1 - z0]} />
-          <meshStandardMaterial color="#5f8a4a" roughness={1} />
-        </mesh>
+        <mesh key={`${x0}${z0}`} rotation={[-Math.PI / 2, 0, 0]} position={[(x0 + x1) / 2, -0.02, (z0 + z1) / 2]} geometry={worldPlane(x0, x1, z0, z1)} material={tex.meadow} />
       ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[ycx, 0, 0]} receiveShadow>
         <planeGeometry args={[yw, yd]} />
-        <meshStandardMaterial map={tex.asphalt} color="#6c6f74" roughness={0.92} />
+        <meshStandardMaterial map={tex.asphalt} color="#a3a19c" roughness={0.93} envMapIntensity={0.5} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[YARD.minX - 6, -0.01, BAY_Z[0] + 0.35]}>
         <planeGeometry args={[12, 5.3]} />
-        <meshStandardMaterial color="#4b4e53" roughness={0.95} />
+        <meshStandardMaterial map={tex.asphalt} color="#8f8d89" roughness={0.95} envMapIntensity={0.4} />
       </mesh>
 
       {/* Hallenfront mit zwei offenen Rolltoren */}
@@ -135,22 +162,8 @@ export function Yard() {
         <Box p={[0, 1.25, 0]} s={[0.06, 0.08, 4.4]} c="#e3a81c" />
       </Interactable>
       <Sign text="AUSFAHRT · PROBEFAHRT" p={[YARD.minX + 0.12, 2.5, BAY_Z[0]]} rot={[0, Math.PI / 2, 0]} size={[3.6, 0.42]} bg="#1d6b3a" />
-      {/* Bäume hinter dem Zaun */}
-      {[-20, -15, -9, -6].flatMap((x, i) =>
-        // Wo Halle 2 bzw. der Showroom steht, wächst kein Baum mehr.
-        [YARD.minZ - 3, YARD.maxZ + 3].filter((z) => x < -8 || !(z < 0 ? has('loc_pro') : has('loc_hq'))).map((z) => (
-          <group key={`${x}${z}`} position={[x + (i % 2), 0, z + (i % 3) - 1]}>
-            <mesh position={[0, 0.8, 0]}>
-              <cylinderGeometry args={[0.18, 0.24, 1.6, 6]} />
-              <meshStandardMaterial color="#5b4630" />
-            </mesh>
-            <mesh position={[0, 3.2, 0]}>
-              <coneGeometry args={[1.5, 4, 7]} />
-              <meshStandardMaterial color="#2f5d34" roughness={1} />
-            </mesh>
-          </group>
-        )),
-      )}
+      {/* Bäume hinter dem Zaun und Waldrand in der Ferne */}
+      <Trees list={trees} />
 
       {/* Stellplätze: erscheinen mit dem jeweiligen Ausbau */}
       {SLOTS.filter((s) => s.kind === 'park' && slotAvailable(s, upgrades)).map((s) => (

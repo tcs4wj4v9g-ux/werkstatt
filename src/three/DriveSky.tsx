@@ -19,7 +19,7 @@ export function DriveSky({ cover = 0, dull = 0, radius = 700, clouds = true }: {
         uniforms: {
           uSun: { value: SUN_DIR.clone() },
           uTime: { value: 0 },
-          uZenith: { value: new THREE.Color('#3d73c4') },
+          uZenith: { value: new THREE.Color('#5386c6') },
           uHorizon: { value: new THREE.Color(HAZE) },
           uCover: { value: 0 },
           uDull: { value: 0 },

@@ -19,6 +19,14 @@ Arbeitsbranch `claude/garage-kings-pwa-7nyohs`. ☑ = erledigt, ☐ = offen.
 - ☑ Grafikstufen Niedrig/Mittel/Hoch und Automatik (`gfx.ts`, `Env.tsx` → `Perf`).
 - ☑ Phase 8 – Tests, Vorher-Nachher-Bilder (`docs/bilder/`), Messung.
 
+## Realismus-Update (Dezember 2026)
+
+- Karosserie (`carGeometry.ts`): Außenhaut mit berechneten Normalen der glatten Fläche (`Shape.skin`), Radausschnitte sauber herausgeschnitten statt verzogen, Radhäuser und Unterboden als eigene dunkle Materialgruppe. `section(x, false)` liefert den Querschnitt ohne Radausschnitt.
+- Anbauteile (`carParts.ts`): Projektorscheinwerfer, geriffelte Leuchtengläser (Shader `lampGlass`), gefaste Speichen, Reifenflanken mit Rippen, Kennzeichen mit Text (`buildPlates`, `plateTexture`), Fugen an Stoßfängern und Kofferraumdeckel, bündige Rundscheinwerfer (`discPatch`).
+- Landschaft (`nature.tsx`): gemalte Baumtexturen auf gekreuzten Flächen (ein Zeichenaufruf je Block), Gras am Straßenrand (nur in Kameranähe), Wiesenmaterial in drei Maßstäben, Fahrbahn mit Reifenspuren und Flicken, Häuser mit Fassade, Giebel und Ziegeldach, Schutzplanken im W-Profil.
+- Werkstatt, Hof, Händlerplatz, Schrottplatz: Trapezblechdecke, Schrauberwand mit Werkzeug, gefaste Möbelkanten, Himmel und Bäume draußen, Verkaufspavillon (`SalesOffice.tsx`), Figuren (`Person.tsx`), neuer Lieferwagen.
+- Messung (Desktop-Chromium, Mittel): Halle mit zwei Autos 930 → 936 Zeichenaufrufe, 217.000 → 295.000 Dreiecke; Landstraße 139 → 139 Zeichenaufrufe, 154.000 → 134.000 Dreiecke. Auf dem iPad nicht gemessen.
+
 ## Technische Hinweise
 
 - Alle Positionen der ausbaubaren Teile sind unverändert; nur die Bänke der V-Motoren sind um 0,2 rad geneigt (Tests rechnen das um).
@@ -29,7 +37,7 @@ Arbeitsbranch `claude/garage-kings-pwa-7nyohs`. ☑ = erledigt, ☐ = offen.
 
 ## Bekannte Grenzen
 
-- Die Karosserien sind weiterhin erzeugte Formen, keine von Hand modellierten Fahrzeuge: Sicken, Lichtkanten und Stoßfänger sind einfacher als bei einem echten Vorbild; Fugen von Haube und Heckklappe sind nicht ausgeformt.
+- Die Karosserien sind weiterhin erzeugte Formen, keine von Hand modellierten Fahrzeuge: Sicken, Lichtkanten und Stoßfänger sind einfacher als bei einem echten Vorbild; Fugen sind aufgelegte Linien, keine Spalte.
 - Vorderwagen (Haubenhöhe, Lage der Vorderachse) ist bei allen Karosserien gleich, weil dort die ausbaubaren Motor- und Bremsenteile sitzen.
 - Nur die Vordertüren öffnen sich; Heckklappe und hintere Türen nicht.
 - Kein Umgebungsverdeckungs-Effekt in Echtzeit (zu teuer für das iPad) – stattdessen weiche Schatten unter den Autos und an den Wandfüßen.

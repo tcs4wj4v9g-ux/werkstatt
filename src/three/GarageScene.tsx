@@ -8,6 +8,7 @@ import { Annex } from './Annex';
 import type { ZoneId } from '../game/types';
 import { CarModel } from './CarModel';
 import { Env } from './Env';
+import { DriveSky, HAZE } from './DriveSky';
 import { Interactable } from './Interactable';
 import { availableSlots, SLOTS, slotAvailable, slotPlace } from '../game/data/workshop';
 import { GarageEntrance, UnderGarage } from './UnderGarage';
@@ -299,11 +300,35 @@ let vanGeo: THREE.BufferGeometry | null = null;
 function Van() {
   if (!vanGeo) {
     const m = new Mesher(10);
-    m.rbox(DECO.white, [3.4, 1.7, 1.9], 0.14, [0, 1.15, 0]);
-    m.rbox(DECO.white, [0.9, 1.1, 1.85], 0.2, [-2.05, 0.85, 0]);
-    m.rbox(DECO.steelDark, [0.05, 0.55, 1.6], 0.02, [-2.48, 1.1, 0], [0, 0, 0.35]);
-    m.box(DECO.yellow, [3.0, 0.25, 0.02], [0, 1.25, 0.96]);
-    for (const x of [-1.9, 1.1]) for (const z of [-0.85, 0.85]) m.cyl(DECO.black, 0.33, 0.33, 0.22, [x, 0.33, z], [Math.PI / 2, 0, 0], 16);
+    // Kastenwagen: Laderaum, kurze schräge Schnauze, Scheiben, Fugen, Stoßfänger, Leuchten
+    m.rbox(DECO.white, [3.5, 1.86, 1.92], 0.12, [0.05, 1.3, 0], undefined, 4);
+    m.rbox(DECO.white, [1.0, 0.86, 1.88], 0.16, [-2.0, 0.82, 0], undefined, 4);
+    m.rbox(DECO.white, [0.95, 1.2, 1.8], 0.14, [-1.55, 1.52, 0], [0, 0, 0.42], 4);
+    m.rbox(DECO.black, [0.03, 0.86, 1.56], 0.012, [-2.01, 1.6, 0], [0, 0, 0.42]);
+    for (const s of [-1, 1]) {
+      const z = s * 0.965;
+      m.rbox(DECO.black, [0.72, 0.5, 0.02], 0.008, [-1.28, 1.72, z]);
+      m.box(DECO.steelDark, [0.012, 1.5, 0.01], [-0.86, 1.3, z]);
+      m.box(DECO.steelDark, [0.012, 1.5, 0.01], [0.35, 1.3, z]);
+      m.box(DECO.steelDark, [1.9, 0.03, 0.02], [0.75, 1.08, z]);
+      m.rbox(DECO.black, [0.14, 0.035, 0.03], 0.01, [-0.98, 1.22, z + s * 0.01]);
+      m.rbox(DECO.black, [0.09, 0.24, 0.16], 0.03, [-1.78, 1.52, s * 1.06]);
+      m.rbox(DECO.black, [3.9, 0.12, 0.04], 0.015, [-0.35, 0.5, z]);
+      m.rbox(DECO.chrome, [0.05, 0.17, 0.32], 0.03, [-2.48, 0.92, s * 0.7]);
+      m.rbox(DECO.red, [0.03, 0.42, 0.12], 0.01, [1.8, 0.98, s * 0.86]);
+      m.box(DECO.black, [0.03, 0.62, 0.68], [1.8, 1.72, s * 0.42]);
+    }
+    m.box(DECO.steelDark, [0.012, 1.6, 0.012], [1.815, 1.3, 0]);
+    m.rbox(DECO.black, [0.16, 0.26, 1.9], 0.05, [-2.5, 0.52, 0]);
+    m.rbox(DECO.black, [0.05, 0.14, 0.9], 0.02, [-2.5, 0.84, 0]);
+    m.rbox(DECO.black, [0.14, 0.2, 1.9], 0.05, [1.84, 0.5, 0]);
+    m.box(DECO.black, [4.0, 0.12, 1.7], [-0.3, 0.4, 0]);
+    for (const x of [-1.9, 1.1]) for (const s of [-1, 1]) {
+      m.cyl(DECO.black, 0.41, 0.41, 0.03, [x, 0.4, s * 0.955], [Math.PI / 2, 0, 0], 28);
+      m.cyl(DECO.black, 0.33, 0.33, 0.22, [x, 0.33, s * 0.86], [Math.PI / 2, 0, 0], 28);
+      m.cyl(DECO.galv, 0.2, 0.2, 0.02, [x, 0.33, s * 0.975], [Math.PI / 2, 0, 0], 22);
+      m.cyl(DECO.steelDark, 0.07, 0.07, 0.03, [x, 0.33, s * 0.985], [Math.PI / 2, 0, 0], 12);
+    }
     vanGeo = m.build();
   }
   return <mesh geometry={vanGeo} material={decoMaterials()} castShadow />;
@@ -397,7 +422,8 @@ export function GarageScene() {
   if (at === 'schrott') {
     return (
       <>
-        <color attach="background" args={['#a9c6e3']} />
+        <color attach="background" args={[HAZE]} />
+        <DriveSky radius={300} clouds={G.clouds} />
         <Env intensity={0.9} kind="sky" />
         <FirstPerson />
         <Junkyard />
@@ -408,7 +434,8 @@ export function GarageScene() {
   }
   return (
     <>
-      <color attach="background" args={['#9fc4e8']} />
+      <color attach="background" args={[HAZE]} />
+      <DriveSky radius={300} clouds={G.clouds} />
       <Env intensity={0.8} />
       <ambientLight intensity={0.3} />
       <directionalLight position={[-14, 16, 6]} intensity={1.0} />

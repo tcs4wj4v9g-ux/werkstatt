@@ -18,7 +18,19 @@ export function mat(p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: V3 | number = 1) {
   return new THREE.Matrix4().compose(new THREE.Vector3(...p), q, sc);
 }
 
+/** Kennzeichen an Bug (1) oder Heck (-1): Mitte, Größe und Abstand zur Karosserie. */
+export interface PlateSpot {
+  dir: 1 | -1;
+  z: number;
+  y: number;
+  w: number;
+  h: number;
+  lift: number;
+}
+
 export class Mesher {
+  /** Gemerkte Kennzeichenflächen (siehe `endPatch`). */
+  plates: PlateSpot[] = [];
   private pos: number[] = [];
   private nor: number[] = [];
   private idx: number[][];

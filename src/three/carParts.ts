@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { REAR_ENGINE, type CarModelDef } from '../game/data/cars';
 import type { EngineDef } from '../game/data/engines';
 import type { BodyStyle, VisualTune } from '../game/types';
-import { ARCH_R, bodyShape, doorHinge, endPatch, sidePatch, topPatch, WHEEL_X, wrapPatch, type Shape } from './carGeometry';
+import { ARCH_R, bodyShape, buildPlates, discPatch, doorHinge, endPatch, sidePatch, topPatch, WHEEL_X, wrapPatch, type Shape } from './carGeometry';
 import { mat, Mesher, type V3 } from './mesher';
 
 // Anbauteile, Räder und Innenraum – jeweils zu einer Geometrie mit Materialgruppen verschmolzen.
@@ -110,16 +110,34 @@ export const TIRE_MARK: Record<TireLook, { color: string; width: number } | null
 export const RIM_R: Record<RimStyle, number> = { rally: 0.235, steel: 0.215, double5: 0.232, multi: 0.242, turbine: 0.24, classic: 0.215, five: 0.25 };
 export const RIM_COLOR: Record<RimStyle, string> = { rally: '#f1f1ec', steel: '#aab0b7', double5: '#cdd2d8', multi: '#2a2c30', turbine: '#e4e7eb', classic: '#dfe3e8', five: '#3a3d42' };
 
-/** Speiche als verjüngter, leicht gewölbter Balken von der Nabe (z = r0) zum Felgenrand (z = r1). */
+/** Speiche mit gefastem Querschnitt, von der Nabe (z = r0) zum Felgenrand (z = r1) verjüngt und leicht gewölbt; am Rand läuft sie breiter aus. */
 function spoke(m: Mesher, slot: number, angle: number, r0: number, r1: number, w0: number, w1: number, y0: number, y1: number, thick: number, splay = 0) {
-  const g = new THREE.BoxGeometry(1, 1, 1, 1, 1, 4);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getZ(i) + 0.5;
-    const x = p.getX(i) * (w0 + (w1 - w0) * t) + splay * (1 - t) * r1;
-    const y = y0 + (y1 - y0) * Math.pow(t, 1.6) + p.getY(i) * thick * (1.25 - 0.5 * t);
-    p.setXYZ(i, x, y, r0 + (r1 - r0) * t);
+  // Querschnitt: Rückseite, Flanken, Fase, Sichtfläche (x: ±0,5, y: ±0,5)
+  const prof: [number, number][] = [[-0.36, -0.5], [-0.5, -0.1], [-0.46, 0.28], [-0.32, 0.5], [0.32, 0.5], [0.46, 0.28], [0.5, -0.1], [0.36, -0.5]];
+  const steps = 7;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const w = (w0 + (w1 - w0) * t) * (1 + 0.5 * Math.max(0, t - 0.82) / 0.18);
+    const h = thick * (1.25 - 0.5 * t);
+    const yc = y0 + (y1 - y0) * Math.pow(t, 1.6);
+    const xc = splay * (1 - t) * r1;
+    // jede Kante doppelt, damit die Flächen klar voneinander getrennt spiegeln
+    prof.forEach((q, k) => {
+      const n = prof[(k + 1) % prof.length];
+      for (const [px, py] of [q, n]) pos.push(xc + px * w, yc + py * h, r0 + (r1 - r0) * t);
+    });
+    if (i < steps)
+      for (let k = 0; k < prof.length; k++) {
+        const a = i * prof.length * 2 + k * 2;
+        const b = a + prof.length * 2;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
   m.add(slot, g, mat([0, 0, 0], [0, angle, 0]));
 }
@@ -134,12 +152,13 @@ export function wheelGeometry(style: RimStyle, detail: number, lugs: boolean, si
   // Größere Felge, gleicher Außendurchmesser: der Reifen wird flacher.
   const R = RIM_R[style] + 0.025 * size;
   const W = WHEEL_SLOT;
-  const seg = detail ? 36 : 20;
+  const seg = detail ? 48 : 20;
   // Reifen: Flanke mit Wulst, Lauffläche mit zwei Längsrillen
-  const prof: [number, number][] = [[R, -0.098], [R + 0.022, -0.108], [0.292, -0.113], [0.318, -0.1], [0.329, -0.076], [0.331, -0.044]];
+  const flank: [number, number][] = [[R, 0.096], [R + 0.005, 0.106], [R + 0.014, 0.1085], [R + 0.018, 0.1065], [0.286, 0.113], [0.289, 0.1152], [0.293, 0.1152], [0.296, 0.1125], [0.309, 0.107], [0.312, 0.1085], [0.316, 0.1055], [0.324, 0.094], [0.329, 0.076]];
+  const prof: [number, number][] = [...flank.map(([r, y]): [number, number] => [r, -y]), [0.331, -0.044]];
   // Semi-Slicks: glatte Lauffläche ohne Längsrillen
   if (detail && tire !== 'semislick') prof.push([0.331, -0.038], [0.323, -0.035], [0.323, -0.027], [0.331, -0.024], [0.331, 0.024], [0.323, 0.027], [0.323, 0.035], [0.331, 0.038]);
-  prof.push([0.331, 0.044], [0.329, 0.076], [0.318, 0.1], [0.292, 0.113], [R + 0.022, 0.108], [R, 0.098]);
+  prof.push([0.331, 0.044], ...[...flank].reverse());
   // Drehkörper: Profil (Radius, Höhe) um die Y-Achse
   m.add(W.tire, new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg));
   // Profilblöcke auf der Lauffläche: Schotter grobe Stollen, Spikes Stollen mit Metallstiften, Winter feine Lamellenblöcke
@@ -163,7 +182,7 @@ export function wheelGeometry(style: RimStyle, detail: number, lugs: boolean, si
   const mark = TIRE_MARK[tire];
   if (mark) {
     const r0 = 0.272;
-    m.add(W.mark, new THREE.LatheGeometry([new THREE.Vector2(r0 - mark.width / 2, 0.1146), new THREE.Vector2(r0 + mark.width / 2, 0.1146)], seg));
+    m.add(W.mark, new THREE.LatheGeometry([new THREE.Vector2(r0 - mark.width / 2, 0.1165), new THREE.Vector2(r0 + mark.width / 2, 0.1165)], seg));
   }
   // Felgenbett und Felgenhorn
   m.add(W.barrel, new THREE.LatheGeometry([[R - 0.004, 0.096], [R - 0.016, 0.07], [R - 0.022, 0.0], [R - 0.016, -0.094], [R, -0.098]].map(([r, y]) => new THREE.Vector2(r, y)), seg));
@@ -190,6 +209,11 @@ export function wheelGeometry(style: RimStyle, detail: number, lugs: boolean, si
     if (style === 'classic') m.sphere(W.barrel, 0.06, [0, 0.086, 0], [1, 0.35, 1], 14);
     else m.cyl(W.dark, 0.027, 0.027, 0.006, [0, 0.093, 0], undefined, 14);
     if (lugs && style !== 'classic') for (let i = 0; i < 5; i++) m.cyl(W.barrel, 0.011, 0.011, 0.014, [Math.cos((i / 5) * two) * 0.045, 0.094, Math.sin((i / 5) * two) * 0.045], undefined, 6);
+  }
+  // Bremsscheibe hinter den Speichen (an den nicht zerlegbaren Rädern; sonst sitzt dort die echte Bremse)
+  if (lugs && style !== 'steel') {
+    m.add(W.barrel, new THREE.LatheGeometry([[0.085, 0.022], [0.085, 0.03], [0.168, 0.03], [0.17, 0.026], [0.17, 0.008]].map(([r, y]) => new THREE.Vector2(r, y)), seg));
+    m.cyl(W.dark, 0.084, 0.084, 0.02, [0, 0.03, 0], undefined, 18);
   }
   // Rückwand, damit man nicht durch die Felge in den Radkasten sieht
   m.cyl(W.dark, 0.1, 0.1, 0.02, [0, -0.02, 0], undefined, 14);
@@ -384,23 +408,18 @@ function boxEnds(m: Mesher, S: Shape, N: (n: number) => number) {
 }
 
 /**
- * Längslage eines Kotflügel-Scheinwerfers (Heckmotor-Coupés): dort, wo die Kotflügeloberkante nach vorn unter die
- * Leuchtenhöhe abfällt. Die Kante auf Leuchtenhöhe gibt es dort nicht (die Leuchte sitzt höher als die Nase) – ohne das
- * landete die Leuchte weit hinten im Kotflügel und war nicht zu sehen.
+ * Rundscheinwerfer, bündig in die Kotflügelspitze eingelassen: Fassung (Chrom oder schwarz), Klarglas mit Riffelung,
+ * Reflektor und Birne; `led` = Projektor mit vier Lichtpunkten.
  */
-function fenderLampX(S: Shape, y: number, z: number) {
-  let x = S.B.nose;
-  while (x > S.B.nose - 0.9 && S.topSurf(x, z) < y - 0.03) x -= 0.01;
-  return x;
-}
-/**
- * Lage eines Kotflügel-Scheinwerfers mit Radius r: fast senkrecht (wie beim Original nur leicht zurückgeneigt), zwischen der
- * Stelle, an der die Oberkante, und der, an der die Unterkante des Glases aus dem Kotflügel tritt. Der Topf in Wagenfarbe reicht nach hinten in den Kotflügel.
- */
-function fenderLamp(S: Shape, y: number, z: number, r: number, tilt = 0.12) {
-  const xh = fenderLampX(S, y + 0.8 * r, z);
-  const xl = fenderLampX(S, y - 0.8 * r, z);
-  return { x: xh + 0.65 * (xl - xh), tilt };
+function flushLamp(m: Mesher, S: Shape, N: (n: number) => number, rim: number, y: number, z: number, r: number, led = false) {
+  const a = Math.atan2(z, 0.96);
+  const spot = (slot: number, du: number, dv: number, rr: number, lift: number) => discPatch(m, slot, S, a, y, 0.5, rr, lift, du, dv, N(14), N(12));
+  spot(rim, 0, 0, r, 0.005);
+  spot(SLOT.lens, 0, 0, r * 0.87, 0.009);
+  spot(SLOT.chrome, 0, 0, r * 0.42, 0.012);
+  spot(SLOT.gloss, 0, 0, r * 0.34, 0.015);
+  if (led) for (const p of [-1, 1]) for (const q of [-1, 1]) spot(SLOT.glow, p * r * 0.52, q * r * 0.52, r * 0.1, 0.014);
+  else spot(SLOT.glow, 0, 0, r * 0.1, 0.018);
 }
 
 /**
@@ -411,16 +430,10 @@ function tubEnds(m: Mesher, S: Shape, N: (n: number) => number) {
   const B = S.B;
   const disc = (dir: 1 | -1, slot: number, z: number, y: number, r: number, lift: number, sy = 1) => endPatch(m, slot, S, dir, z, y, r * 2, r * 2 * sy, 1, lift, N(10), N(8));
   // ---- Front ----
-  const yL = 0.6;
+  const yL = 0.575;
   for (const s of [-1, 1] as const) {
-    const z = s * 0.56;
-    // Scheinwerfer im Kotflügel: Topf in Wagenfarbe, der in die Kotflügelspitze übergeht, Chromring, gewölbtes Glas
-    const { x, tilt } = fenderLamp(S, yL, z, 0.11);
-    const r = mat([x, yL, z], [0, 0, -Math.PI / 2 + tilt]);
-    m.add(SLOT.solid, new THREE.CylinderGeometry(0.115, 0.15, 0.3, N(22), 1, false), r.clone().multiply(mat([0, -0.085, 0])));
-    m.add(SLOT.chrome, new THREE.TorusGeometry(0.106, 0.012, 6, N(24)), r.clone().multiply(mat([0, 0.066, 0], [Math.PI / 2, 0, 0])));
-    m.add(SLOT.lens, new THREE.SphereGeometry(0.104, N(20), N(8), 0, Math.PI * 2, 0, 0.5), r.clone().multiply(mat([0, 0.02, 0], [0, 0, 0], [1, 0.9, 1])));
-    m.add(SLOT.chrome, new THREE.SphereGeometry(0.03, 10, 8), r.clone().multiply(mat([0, 0.09, 0], [0, 0, 0], [1, 0.4, 1])));
+    const z = s * 0.54;
+    flushLamp(m, S, N, SLOT.chrome, yL, z, 0.083);
     // Hupengitter und Blinker darunter
     endPatch(m, SLOT.chrome, S, 1, s * 0.36, 0.5, 0.09, 0.05, 0.9, 0.006, 6, 4);
     for (const o of [-0.012, 0, 0.012]) endPatch(m, SLOT.dark, S, 1, s * 0.36, 0.5 + o, 0.075, 0.004, 0, 0.009, 4, 1);
@@ -470,18 +483,10 @@ function nineEnds(m: Mesher, S: Shape, N: (n: number) => number) {
   const B = S.B;
   const disc = (dir: 1 | -1, slot: number, z: number, y: number, r: number, lift: number, sy = 1) => endPatch(m, slot, S, dir, z, y, r * 2, r * 2 * sy, 1, lift, N(10), N(8));
   // ---- Front ----
-  const yL = 0.63;
+  const yL = 0.6;
   for (const s of [-1, 1] as const) {
-    const z = s * 0.57;
-    // Aufrechter Scheinwerfer: Topf in Wagenfarbe, schwarzer Ring, Glas mit Reflektor
-    const { x, tilt } = fenderLamp(S, yL, z, 0.1);
-    const r = mat([x, yL, z], [0, 0, -Math.PI / 2 + tilt]);
-    // Kotflügelbuckel: läuft nach hinten flach in den Kotflügel aus und nimmt vorn den Scheinwerfer auf
-    m.sphere(SLOT.solid, 1, [x - 0.17, yL - 0.01, z], [0.24, 0.112, 0.118], N(22));
-    m.add(SLOT.solid, new THREE.CylinderGeometry(0.108, 0.13, 0.26, N(22), 1, false), r.clone().multiply(mat([0, -0.075, 0], [0, 0, 0], [1, 1, 0.92])));
-    m.add(SLOT.gloss, new THREE.TorusGeometry(0.1, 0.012, 6, N(24)), r.clone().multiply(mat([0, 0.06, 0], [Math.PI / 2, 0, 0], [1, 0.92, 1])));
-    m.add(SLOT.lens, new THREE.SphereGeometry(0.098, N(20), N(8), 0, Math.PI * 2, 0, 0.45), r.clone().multiply(mat([0, 0.015, 0], [0, 0, 0], [1, 0.8, 0.92])));
-    m.add(SLOT.chrome, new THREE.SphereGeometry(0.028, 10, 8), r.clone().multiply(mat([0, 0.08, 0], [0, 0, 0], [1, 0.4, 1])));
+    const z = s * 0.55;
+    flushLamp(m, S, N, SLOT.gloss, yL, z, 0.083);
     // Blinker und Nebelscheinwerfer im Stoßfänger
     wrapPatch(m, SLOT.amber, S, 1, Math.atan2(s * 0.5, 0.96), 0.2, 0.47, 0.045, 0.4, 0.01, N(6), 2);
     disc(1, SLOT.gloss, s * 0.52, 0.37, 0.045, 0.008);
@@ -526,20 +531,11 @@ function nineEnds(m: Mesher, S: Shape, N: (n: number) => number) {
  */
 function nine2Ends(m: Mesher, S: Shape, N: (n: number) => number) {
   const B = S.B;
-  const disc = (dir: 1 | -1, slot: number, z: number, y: number, r: number, lift: number, sy = 1) => endPatch(m, slot, S, dir, z, y, r * 2, r * 2 * sy, 1, lift, N(10), N(8));
   // ---- Front ----
-  const yL = 0.62;
+  const yL = 0.595;
   for (const s of [-1, 1] as const) {
-    const z = s * 0.62;
-    const { x, tilt } = fenderLamp(S, yL, z, 0.1, 0.08);
-    const r = mat([x, yL, z], [0, 0, -Math.PI / 2 + tilt]);
-    m.sphere(SLOT.solid, 1, [x - 0.17, yL - 0.01, z], [0.26, 0.112, 0.124], N(22));
-    m.add(SLOT.solid, new THREE.CylinderGeometry(0.11, 0.13, 0.26, N(22), 1, false), r.clone().multiply(mat([0, -0.075, 0], [0, 0, 0], [1, 1, 0.85])));
-    m.add(SLOT.lens, new THREE.CylinderGeometry(0.104, 0.104, 0.012, N(24)), r.clone().multiply(mat([0, 0.056, 0], [0, 0, 0], [1, 1, 0.85])));
-    m.add(SLOT.gloss, new THREE.TorusGeometry(0.104, 0.008, 6, N(24)), r.clone().multiply(mat([0, 0.06, 0], [Math.PI / 2, 0, 0], [1, 0.85, 1])));
-    // Vier Tagfahrlicht-Punkte im Quadrat, darunter die Linse
-    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const) m.add(SLOT.glow, new THREE.SphereGeometry(0.011, 8, 6), r.clone().multiply(mat([a * 0.055, 0.064, b * 0.048])));
-    m.add(SLOT.gloss, new THREE.SphereGeometry(0.026, 12, 8), r.clone().multiply(mat([0, 0.062, 0], [0, 0, 0], [1, 0.4, 1])));
+    const z = s * 0.6;
+    flushLamp(m, S, N, SLOT.gloss, yL, z, 0.086, true);
     // Große seitliche Lufteinlässe mit Lamellen, Blinker als schmaler Streifen darüber
     wrapPatch(m, SLOT.gloss, S, 1, Math.atan2(s * 0.52, 0.96), 0.36, 0.37, 0.15, 0.4, 0.008, N(8), N(4));
     for (const o of [-0.035, 0, 0.035]) wrapPatch(m, SLOT.dark, S, 1, Math.atan2(s * 0.52, 0.96), 0.32, 0.37 + o, 0.008, 0, 0.012, N(6), 1);
@@ -1184,6 +1180,16 @@ function topPatchLine(m: Mesher, S: Shape, xc: number, zc: number, w: number, d:
   topPatch(m, SLOT.dark, S, xc, zc, w, d, 0, 0.003, Math.max(2, Math.round(w / 0.05)), Math.max(1, Math.round(d / 0.05)));
 }
 
+/** Karosserien mit gemeinsamer Front und gemeinsamem Heck (die übrigen haben eigene Enden). */
+const DEFAULT_ENDS = new Set<BodyStyle>(['sedan', 'wagon', 'hatch', 'coupe', 'luxury']);
+/** Stufenheck: Fugen des Kofferraumdeckels. */
+const NOTCHBACK = new Set<BodyStyle>(['sedan', 'coupe', 'luxury', 'classic', 'b5', 'e34', 'box', 'evo2', 'g87', 'g82']);
+
+/** Kennzeichenflächen (vorn und hinten) mit Bildkoordinaten – liegen knapp über den weißen Schildern der Anbauteile. */
+export function plateGeometry(trim: THREE.BufferGeometry): THREE.BufferGeometry | null {
+  return (trim.userData.plates as THREE.BufferGeometry | undefined) ?? null;
+}
+
 /** Feste Anbauteile der Karosserie (alles außer den Vordertüren). */
 export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
   const key = body + lookKey(look) + detail;
@@ -1196,6 +1202,15 @@ export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
   const fine = detail ? 1 : 0.5;
   const N = (n: number) => Math.max(2, Math.round(n * fine));
   const disc = (dir: 1 | -1, slot: number, a: number, y: number, r: number, lift: number) => wrapPatch(m, slot, S, dir, a, (r * 2) / 0.96, y, r * 2, 1, lift, N(8), N(8));
+
+  /** Projektorscheinwerfer: Chromfassung, dunkler Tubus, gewölbte Glaslinse mit Lichtpunkt. */
+  const projector = (a: number, y: number, r: number) => {
+    disc(1, SLOT.chrome, a, y, r, 0.009);
+    disc(1, SLOT.gloss, a, y, r * 0.86, 0.0115);
+    const [x, z] = S.wrap(1, y, a);
+    m.add(SLOT.gloss, new THREE.SphereGeometry(r * 0.62, N(16), N(10)), mat([x + Math.cos(a) * 0.008, y, z + Math.sin(a) * 0.008], [0, -a, 0], [0.55, 1, 1]));
+    m.add(SLOT.glow, new THREE.SphereGeometry(r * 0.13, 8, 6), mat([x + Math.cos(a) * (0.007 + r * 0.33), y, z + Math.sin(a) * (0.007 + r * 0.33)], [0, -a, 0], [0.3, 1, 1]));
+  };
 
   if (body === 'mono') monoEnds(m, S, look, N);
   else if (body === 'box') boxEnds(m, S, N);
@@ -1215,25 +1230,26 @@ export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
     const yLamp = 0.7;
     for (const s of [-1, 1] as const) {
       if (look.lamps === 'twin') {
-        wrapPatch(m, SLOT.gloss, S, 1, s * 0.62 * k, 0.5, yLamp, 0.125, 0.55, 0.003, N(12), N(5));
-        wrapPatch(m, SLOT.lens, S, 1, s * 0.62 * k, 0.46, yLamp, 0.1, 0.55, 0.006, N(12), N(5));
-        for (const a of [0.5, 0.69]) {
-          disc(1, SLOT.glow, s * a * k, yLamp, 0.04, 0.009);
-          disc(1, SLOT.gloss, s * a * k, yLamp, 0.031, 0.012);
-        }
-        wrapPatch(m, SLOT.amber, S, 1, s * 0.82 * k, 0.05, yLamp, 0.06, 0.5, 0.009, 3, 3);
+        // Klarglas-Doppelscheinwerfer: schwarzes Gehäuse, Reflektor, zwei Projektorlinsen in Chromfassungen
+        wrapPatch(m, SLOT.gloss, S, 1, s * 0.62 * k, 0.5, yLamp, 0.13, 0.34, 0.003, N(14), N(6));
+        wrapPatch(m, SLOT.lens, S, 1, s * 0.62 * k, 0.468, yLamp, 0.108, 0.34, 0.006, N(14), N(6));
+        wrapPatch(m, SLOT.gloss, S, 1, s * 0.592 * k, 0.33, yLamp, 0.092, 0.4, 0.007, N(12), N(5));
+        projector(s * 0.5 * k, yLamp, 0.04);
+        projector(s * 0.69 * k, yLamp, 0.042);
+        wrapPatch(m, SLOT.amber, S, 1, s * 0.82 * k, 0.045, yLamp, 0.07, 0.4, 0.009, 3, 3);
       } else if (look.lamps === 'block') {
-        wrapPatch(m, SLOT.gloss, S, 1, s * 0.62 * k, 0.5, yLamp - 0.005, 0.15, 0.4, 0.003, N(12), N(5));
-        wrapPatch(m, SLOT.lens, S, 1, s * 0.62 * k, 0.46, yLamp - 0.005, 0.125, 0.4, 0.006, N(12), N(5));
-        disc(1, SLOT.gloss, s * 0.56 * k, yLamp + 0.01, 0.042, 0.009);
-        disc(1, SLOT.glow, s * 0.56 * k, yLamp + 0.01, 0.03, 0.012);
-        wrapPatch(m, SLOT.glow, S, 1, s * 0.63 * k, 0.4, yLamp - 0.058, 0.014, 0.3, 0.009, N(10), 2);
-        wrapPatch(m, SLOT.amber, S, 1, s * 0.78 * k, 0.1, yLamp + 0.012, 0.05, 0.5, 0.009, 3, 3);
+        wrapPatch(m, SLOT.gloss, S, 1, s * 0.62 * k, 0.5, yLamp - 0.005, 0.152, 0.28, 0.003, N(14), N(6));
+        wrapPatch(m, SLOT.lens, S, 1, s * 0.62 * k, 0.468, yLamp - 0.005, 0.13, 0.28, 0.006, N(14), N(6));
+        projector(s * 0.52 * k, yLamp + 0.004, 0.046);
+        disc(1, SLOT.chrome, s * 0.67 * k, yLamp + 0.004, 0.044, 0.009);
+        disc(1, SLOT.lens, s * 0.67 * k, yLamp + 0.004, 0.038, 0.012);
+        wrapPatch(m, SLOT.glow, S, 1, s * 0.63 * k, 0.4, yLamp - 0.06, 0.007, 0.3, 0.01, N(10), 1);
+        wrapPatch(m, SLOT.amber, S, 1, s * 0.81 * k, 0.06, yLamp + 0.012, 0.07, 0.4, 0.009, 3, 3);
       } else if (look.lamps === 'slim') {
-        wrapPatch(m, SLOT.gloss, S, 1, s * 0.6 * k, 0.52, yLamp + 0.02, 0.085, 0.8, 0.003, N(12), N(4));
-        wrapPatch(m, SLOT.lens, S, 1, s * 0.6 * k, 0.47, yLamp + 0.02, 0.062, 0.8, 0.006, N(12), N(4));
-        wrapPatch(m, SLOT.glow, S, 1, s * 0.6 * k, 0.4, yLamp + 0.036, 0.012, 0.6, 0.009, N(10), 2);
-        for (const a of [0.5, 0.62]) disc(1, SLOT.gloss, s * a * k, yLamp + 0.012, 0.02, 0.01);
+        wrapPatch(m, SLOT.gloss, S, 1, s * 0.6 * k, 0.52, yLamp + 0.02, 0.09, 0.8, 0.003, N(14), N(5));
+        wrapPatch(m, SLOT.lens, S, 1, s * 0.6 * k, 0.47, yLamp + 0.02, 0.066, 0.8, 0.006, N(14), N(4));
+        wrapPatch(m, SLOT.glow, S, 1, s * 0.6 * k, 0.4, yLamp + 0.043, 0.007, 0.6, 0.009, N(10), 1);
+        for (const a of [0.5, 0.62]) projector(s * a * k, yLamp + 0.012, 0.024);
       } else {
         for (const a of [0.43, 0.68]) {
           disc(1, SLOT.chrome, s * a * k, yLamp + 0.01, 0.088, 0.004);
@@ -1245,7 +1261,10 @@ export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
       // Äußere Lufteinlässe mit Nebelscheinwerfer
       if (look.grille !== 'classic') {
         wrapPatch(m, SLOT.dark, S, 1, s * 0.6 * k, 0.3, 0.41, look.grille === 'slot' ? 0.12 : 0.09, 0.6, 0.004, N(8), N(3));
-        if (!look.blackBumper) disc(1, SLOT.glow, s * 0.64 * k, 0.41, 0.026, 0.009);
+        if (!look.blackBumper) {
+          disc(1, SLOT.chrome, s * 0.64 * k, 0.41, 0.03, 0.009);
+          disc(1, SLOT.lens, s * 0.64 * k, 0.41, 0.025, 0.012);
+        }
       }
     }
     if (look.grille === 'twin') {
@@ -1311,11 +1330,13 @@ export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
         wrapPatch(m, SLOT.tail, S, -1, s * 0.56 * k, 0.6, yT, 0.075, 0.7, 0.004, N(12), N(3));
         wrapPatch(m, SLOT.tailBar, S, -1, s * 0.56 * k, 0.52, yT + 0.008, 0.02, 0.6, 0.008, N(10), 2);
       } else {
-        wrapPatch(m, SLOT.tail, S, -1, s * 0.62 * k, 0.52, yT, 0.13, 0.4, 0.004, N(12), N(5));
-        wrapPatch(m, SLOT.tailBar, S, -1, s * 0.63 * k, 0.44, yT + 0.03, 0.024, 0.4, 0.008, N(10), 2);
-        wrapPatch(m, SLOT.tailBar, S, -1, s * 0.66 * k, 0.36, yT - 0.012, 0.02, 0.4, 0.008, N(8), 2);
-        wrapPatch(m, SLOT.plate, S, -1, s * 0.47 * k, 0.1, yT - 0.04, 0.03, 0.4, 0.008, 4, 2);
-        wrapPatch(m, SLOT.amber, S, -1, s * 0.73 * k, 0.16, yT - 0.042, 0.028, 0.4, 0.008, 4, 2);
+        // Dunkle Fassung, rotes Lichtscheibenglas, Bremslicht-Band, darunter Blinker und Rückfahrlicht
+        wrapPatch(m, SLOT.gloss, S, -1, s * 0.62 * k, 0.535, yT, 0.145, 0.25, 0.003, N(14), N(5));
+        wrapPatch(m, SLOT.tail, S, -1, s * 0.62 * k, 0.51, yT + 0.022, 0.084, 0.25, 0.007, N(14), N(4));
+        wrapPatch(m, SLOT.tailBar, S, -1, s * 0.63 * k, 0.44, yT + 0.034, 0.013, 0.2, 0.01, N(12), 1);
+        wrapPatch(m, SLOT.tailBar, S, -1, s * 0.63 * k, 0.44, yT + 0.008, 0.013, 0.2, 0.01, N(12), 1);
+        wrapPatch(m, SLOT.lens, S, -1, s * 0.5 * k, 0.23, yT - 0.044, 0.034, 0.2, 0.007, N(6), 2);
+        wrapPatch(m, SLOT.amber, S, -1, s * 0.745 * k, 0.23, yT - 0.044, 0.034, 0.2, 0.007, N(6), 2);
       }
       wrapPatch(m, SLOT.tail, S, -1, s * 0.66 * k, 0.14, 0.455, 0.022, 0.4, 0.005, 4, 2);
     }
@@ -1339,6 +1360,18 @@ export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
       m.add(SLOT.chrome, new THREE.CylinderGeometry(r, r * 0.95, 0.14, 16, 1, true), mat([x + 0.02, B.ground + 0.1, zz], [0, 0, Math.PI / 2], oval ? [1, 1, 1.7] : 1));
       m.add(SLOT.dark, new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.01, 12), mat([x + 0.07, B.ground + 0.1, zz], [0, 0, Math.PI / 2], oval ? [1, 1, 1.7] : 1));
     }
+  }
+
+  // ---- Fugen von Stoßfängern und Kofferraumdeckel ----
+  if (DEFAULT_ENDS.has(body)) {
+    for (const [dir, y] of [[1, 0.592], [-1, 0.6]] as const) wrapPatch(m, SLOT.dark, S, dir, 0, 2.5, y, 0.005, 0, 0.0035, N(40), 1);
+  }
+  if (NOTCHBACK.has(body)) {
+    const xa = B.tail + B.tailLen * 0.6;
+    const xb = B.x0 + B.bowR * 0.4;
+    const w = S.width(xa) * 0.74;
+    const n = N(10);
+    for (const s of [-1, 1]) topPatch(m, SLOT.dark, S, (xa + xb) / 2, s * w, xb - xa, 0.006, 0, 0.003, n, 1);
   }
 
   // ---- Flanken ----
@@ -1426,6 +1459,7 @@ export function trimGeometry(body: BodyStyle, look: CarLook, detail: number) {
   }
   m.box(SLOT.dark, [0.3, 0.012, B.width * 1.56], [0.68 + dc, 0.972 + dyc, 0]);
   g = m.build();
+  g.userData.plates = buildPlates(S, m.plates);
   trims.set(key, g);
   return g;
 }
@@ -1553,7 +1587,7 @@ export function interiorGeometry(body: BodyStyle, detail: number, sportSeats = f
   // Sitze (in der Höhe an die Dachlinie angepasst)
   m.base.makeScale(1, k, 1).setPosition(0, 0.43 * (1 - k), 0);
   for (const z of [-0.36, 0.36]) seat(m, -0.02, z, sporty);
-  const rx = Math.max(B.x0 + 0.45, -1.06);
+  const rx = Math.max(B.x0 + 0.66, -1.0);
   if (B.rearSeat) {
     m.rbox(SLOT.seat, [0.5, 0.13, 1.24], 0.05, [rx, 0.5, 0], [0, 0, 0.05], 3);
     m.rbox(SLOT.seat, [0.12, 0.56, 1.24], 0.05, [rx - 0.29, 0.8, 0], [0, 0, 0.22], 3);

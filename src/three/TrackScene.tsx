@@ -670,13 +670,13 @@ export function TrackScene() {
       <DriveSky cover={look.cover} dull={look.dull} radius={G.view * 0.9} clouds={G.clouds} />
       {(weather === 'rain' || weather === 'snow') && <Precip kind={weather} amount={G.precip} />}
       <Env intensity={0.8} kind="sky" />
-      <hemisphereLight args={['#eaf4ff', look.snowy ? '#c9d0d8' : '#5d6b45', 1.15 + look.dull * 0.25]} />
-      <directionalLight position={[120, 180, 60]} intensity={2.3 * (1 - look.dull * 0.6)} color="#fff6e6" />
+      <hemisphereLight args={['#eaf4ff', look.snowy ? '#c9d0d8' : '#5d6b45', 0.95 + look.dull * 0.7]} />
+      <directionalLight position={[120, 180, 60]} intensity={3.4 * (1 - look.dull * 0.72)} color="#fff1dc" />
       {/* Ferne Wiese bis zum Horizont (Nebel verdeckt die Kante) */}
       {/* Zuerst gezeichnet und ohne Tiefe: das Gelände liegt immer darüber, auch wo es tiefer liegt (See, Senken) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2, 0]} renderOrder={-2} raycast={() => null}>
         <planeGeometry args={[6000, 6000]} />
-        <meshLambertMaterial color="#5f8a4a" depthWrite={false} />
+        <meshLambertMaterial color="#6d7f45" depthWrite={false} />
       </mesh>
       <DriveScenery world={world} snowy={look.snowy} wet={road.cls === 'wet'} season={season} trees={G.trees} far={G.view} />
       <primitive object={fx.group} />

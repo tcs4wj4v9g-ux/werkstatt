@@ -11,7 +11,8 @@ import type { BodyStyle, CarInstance, FluidId, ToolId, VisualTune, ZoneId } from
 import { CAR_MODELS, REAR_ENGINE } from '../game/data/cars';
 import { REAR_BAY } from './player';
 import { BODY_SPECS, carGeometry, doorHinge } from './carGeometry';
-import { doorTrimGeometry, interiorGeometry, lookOf, RIM_COLOR, SLOT, steeringWheelGeometry, steeringWheelPose, TIRE_MARK, trimGeometry, wheelGeometry, type RimStyle, type TireLook } from './carParts';
+import { plateTexture } from './textures';
+import { doorTrimGeometry, interiorGeometry, lookOf, plateGeometry, RIM_COLOR, SLOT, steeringWheelGeometry, steeringWheelPose, TIRE_MARK, trimGeometry, wheelGeometry, type RimStyle, type TireLook } from './carParts';
 import { TEST_MODE, useGfxSettings } from './gfx';
 import { dropOf } from '../game/data/visual';
 import { fastenerText } from '../game/data/tools';
@@ -399,7 +400,7 @@ function wheelMaterials(style: RimStyle, dirt: number, mode: 'normal' | 'ghost' 
       m = [
         // Reifen: Semi-Slicks glänzen leicht, Driftreifen sind abgefahren-grau, Schotterreifen staubig
         new THREE.MeshStandardMaterial({ color: new THREE.Color(tire === 'drift' ? '#232427' : '#131415').lerp(DIRT, dirt * 0.35 + (tire === 'gravel' ? 0.18 : 0)), roughness: tire === 'semislick' ? 0.55 : 0.92, ...em }),
-        new THREE.MeshStandardMaterial({ color: rim, metalness: style === 'steel' ? 0.55 : 0.95, roughness: (style === 'steel' ? 0.5 : 0.2) + dirt * 0.6, ...em }),
+        new THREE.MeshStandardMaterial({ color: rim, metalness: style === 'steel' ? 0.55 : 0.95, roughness: (style === 'steel' ? 0.42 : 0.2) + dirt * 0.6, side: THREE.DoubleSide, ...em }),
         new THREE.MeshStandardMaterial({ color: '#16171a', metalness: 0.5, roughness: 0.6, ...em }),
         new THREE.MeshStandardMaterial({ color: new THREE.Color('#9aa0a7').lerp(DIRT, dirt * 0.7), metalness: 0.9, roughness: 0.32 + dirt * 0.5, side: THREE.DoubleSide, ...em }),
         // Flankenmarkierung der Reifenart
@@ -502,6 +503,44 @@ function tint(geo: THREE.BufferGeometry, car: CarInstance | undefined, base: str
 }
 const SCRATCH = new THREE.Color('#a7a9ad');
 
+/** Lack nur außen: Von innen gesehen (offene Tür, Radhaus, Dachhimmel) ist das Blech dunkel verkleidet. */
+function darkInside<T extends THREE.MeshStandardMaterial>(m: T): T {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.035);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (!gl_FrontFacing) { metalnessFactor = 0.0; roughnessFactor = 0.95; }');
+  };
+  m.customProgramCacheKey = () => 'dark-inside';
+  return m;
+}
+
+/** Leuchtenglas mit feiner Riffelung (Prismen) – streut Spiegelungen wie ein echter Reflektor. `amount` = Stärke. */
+function lampGlass<T extends THREE.MeshStandardMaterial>(m: T, amount: number): T {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      {
+        vec2 q = vec2(vObj.z * 460.0, vObj.y * 330.0);
+        // Aus der Ferne ausblenden, sonst flimmert die Riffelung
+        float fade = 1.0 - smoothstep(0.8, 2.6, fwidth(q.x) + fwidth(q.y));
+        normal = normalize(normal + vec3(sin(q.x), sin(q.y), 0.0) * ${amount.toFixed(2)} * fade);
+      }`,
+    );
+  };
+  m.customProgramCacheKey = () => 'lamp-glass' + amount;
+  return m;
+}
+
+/** Kennzeichentext aus der Fahrzeugkennung (gleiches Auto, gleiches Schild). */
+function plateText(id: string) {
+  let h = 7;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 1e9;
+  const L = 'ABCDEFGHKLMNPRSTUVWXYZ';
+  return `GK ${L[h % L.length]}${L[Math.floor(h / 22) % L.length]} ${100 + (Math.floor(h / 484) % 900)}`;
+}
+
 export function CarModel({ body, color, car, handlers, tool = 'hand', lod = 'full', steer, spin, modelId, hoodTap, inside = false }: Props) {
   const G = useGfxSettings();
   const flares = !!car?.visual?.flares;
@@ -552,19 +591,20 @@ export function CarModel({ body, color, car, handlers, tool = 'hand', lod = 'ful
   const mats = useMemo(() => {
     const paintOpts = { color: '#ffffff', vertexColors: true, metalness: 0.62, side: THREE.DoubleSide };
     const m = {
-      paint: G.clearcoat ? new THREE.MeshPhysicalMaterial(paintOpts) : new THREE.MeshStandardMaterial(paintOpts),
+      paint: darkInside(G.clearcoat ? new THREE.MeshPhysicalMaterial(paintOpts) : new THREE.MeshStandardMaterial(paintOpts)),
       solid: new THREE.MeshStandardMaterial({ metalness: 0.62, roughness: 0.3 }),
       glass: new THREE.MeshPhysicalMaterial({ metalness: 0.25, transparent: true, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
       dark: new THREE.MeshStandardMaterial({ color: '#131416', roughness: 0.88 }),
+      under: new THREE.MeshStandardMaterial({ color: '#0e0f11', roughness: 0.95, side: THREE.DoubleSide }),
       trim: new THREE.MeshStandardMaterial({ color: '#0b0c0e', roughness: 0.28, metalness: 0.5 }),
       seat: new THREE.MeshStandardMaterial({ roughness: 0.82 }),
       seat2: new THREE.MeshStandardMaterial({ roughness: 0.9 }),
       chrome: new THREE.MeshStandardMaterial({ color: '#e6e9ed', roughness: 0.12, metalness: 1 }),
-      lens: new THREE.MeshPhysicalMaterial({ color: '#aab2bc', metalness: 0.95, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.03 }),
-      ring: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f3f8ff', emissiveIntensity: 1.5 }),
-      tail: new THREE.MeshPhysicalMaterial({ color: '#8a0d12', roughness: 0.1, clearcoat: 1, emissive: '#ff1a1a', emissiveIntensity: 0.3 }),
-      tailBar: new THREE.MeshStandardMaterial({ color: '#ff3b30', emissive: '#ff2a1a', emissiveIntensity: 1.25 }),
-      amber: new THREE.MeshStandardMaterial({ color: '#f0a020', emissive: '#f08a00', emissiveIntensity: 0.4, roughness: 0.3 }),
+      lens: lampGlass(new THREE.MeshPhysicalMaterial({ color: '#8b939d', metalness: 0.95, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03 }), 0.2),
+      ring: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f3f8ff', emissiveIntensity: 1.2 }),
+      tail: lampGlass(new THREE.MeshPhysicalMaterial({ color: '#7d070c', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, emissive: '#c40a0a', emissiveIntensity: 0.12 }), 0.16),
+      tailBar: new THREE.MeshStandardMaterial({ color: '#c01612', roughness: 0.25, emissive: '#ff1408', emissiveIntensity: 0.55 }),
+      amber: new THREE.MeshStandardMaterial({ color: '#c8700c', emissive: '#f08a00', emissiveIntensity: 0.08, roughness: 0.2 }),
       plate: new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.55 }),
       plastic: new THREE.MeshStandardMaterial({ color: '#5b5f64', roughness: 0.86, metalness: 0.05 }),
       livery: new THREE.MeshPhysicalMaterial({ color: '#f0b400', roughness: 0.32, metalness: 0.1, clearcoat: 1 }),
@@ -591,8 +631,8 @@ export function CarModel({ body, color, car, handlers, tool = 'hand', lod = 'ful
   else if (finish === 'metallic') mats.paint.metalness = 0.72 * (1 - dirt * 0.7);
   if (mats.paint instanceof THREE.MeshPhysicalMaterial && finish === 'matte') mats.paint.clearcoat = 0;
   const lamps = car?.visual?.lamps;
-  mats.tail.color.set(lamps === 'smoked' ? '#2a0608' : lamps === 'clear' ? '#d9cfcf' : '#8a0d12');
-  mats.tail.emissiveIntensity = lamps === 'smoked' ? 0.12 : lamps === 'clear' ? 0.05 : 0.3;
+  mats.tail.color.set(lamps === 'smoked' ? '#2a0608' : lamps === 'clear' ? '#d9cfcf' : '#7d070c');
+  mats.tail.emissiveIntensity = lamps === 'smoked' ? 0.05 : lamps === 'clear' ? 0.05 : 0.12;
   mats.paint.envMapIntensity = 1.2 - dirt * 0.7;
   if (mats.paint instanceof THREE.MeshPhysicalMaterial) {
     mats.paint.clearcoat = (1 - dirt) * (0.3 + 0.7 * shine);
@@ -659,6 +699,11 @@ export function CarModel({ body, color, car, handlers, tool = 'hand', lod = 'ful
     list[SLOT.blue] = mats.blue;
     return list;
   }, [mats]);
+  const plates = useMemo(() => plateGeometry(trim), [trim]);
+  const plateMat = useMemo(() => new THREE.MeshStandardMaterial({ map: plateTexture(plateText(car?.uid ?? model?.id ?? body)), roughness: 0.45 }), [car?.uid, model?.id, body]);
+  useEffect(() => () => plateMat.dispose(), [plateMat]);
+  /** Außenhaut in Wagenfarbe, Radhäuser und Wagenboden dunkel. */
+  const shellMats = useMemo(() => [mats.paint, mats.under], [mats]);
   const cabinMats = useMemo(() => [mats.paint, mats.glass, mats.trim], [mats]);
   const carbon = useMemo(() => new THREE.MeshPhysicalMaterial({ color: '#1a1b1e', metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05 }), []);
   const hoodMats = useMemo(() => [car?.visual?.hood === 2 ? carbon : mats.paint, mats.dark], [mats, carbon, car?.visual?.hood]);
@@ -996,9 +1041,10 @@ export function CarModel({ body, color, car, handlers, tool = 'hand', lod = 'ful
       <>
       {/* Karosserie */}
       <group position={[0, -drop, 0]} onClick={bodyTap} userData={{ label: handlers && !full ? 'Karosserie' : undefined }}>
-        <mesh geometry={geo.shell} material={mats.paint} castShadow />
+        <mesh geometry={geo.shell} material={shellMats} castShadow />
         <mesh geometry={geo.cabin} material={cabinMats} castShadow />
         <mesh geometry={trim} material={trimMats} />
+        {plates && <mesh geometry={plates} material={plateMat} raycast={noRay} />}
         <mesh geometry={interior} material={trimMats} />
         {/* Lenkrad als eigenes Netz an der Lenksäule – dreht sich mit der Lenkung */}
         <group position={swPose.pos} rotation={[0, 0, -swPose.tilt]}>

@@ -4,7 +4,9 @@ import type { Season } from '../game/grip';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { forestAt, LAKE, PAD, TRACK_WIDTH, WORKSHOP, type DriveWorld } from './driveWorld';
-import { adBoardTexture, doorTexture, grassDetailTexture, mountainTexture, roadTexture, rubberTexture, textTexture, tyreWallTexture } from './textures';
+import { crossGeometry, foliageMaterial, groundMaterial, Plants, treePlant, type Plant } from './nature';
+import { useGfxSettings } from './gfx';
+import { adBoardTexture, doorTexture, facadeTexture, grassDetailTexture, laneTexture, mountainTexture, planksTexture, roadTexture, roofTexture, rubberTexture, textTexture, tyreWallTexture } from './textures';
 
 /**
  * Darstellung der Probefahrt-Landschaft. Rechenaufwand fürs iPad klein gehalten:
@@ -21,21 +23,25 @@ const LEVELS: [number, number][] = [
 
 /** Wiese, Feld, Waldboden: Farbe je Stelle (als Vertexfarbe). */
 function groundColor(x: number, z: number, h: number, out: THREE.Color, w: DriveWorld) {
-  // Rennstrecke: gepflegter Rasen, Kiesbetten in den Kurven, Wasser im Hafen dunkel
+  // Farben als lineare Reflexion, wie Wiesen und Felder in der Natur (deutlich dunkler als reine Bildschirmfarben)
+  const n1 = Math.sin(x * 0.031 + Math.sin(z * 0.019) * 2.1) * Math.cos(z * 0.027 + Math.sin(x * 0.013) * 1.7);
+  const n2 = Math.sin(x * 0.11 + z * 0.07) * Math.sin(z * 0.13 - x * 0.05);
+  const k = 1 + n1 * 0.16 + n2 * 0.08;
   // Rallyepiste: Waldboden mit Moos und Gras, fleckig
-  if (w.roadKind) return out.setRGB(0.2 + Math.sin(x * 0.07) * 0.03, 0.3 + Math.sin(z * 0.05 + x * 0.02) * 0.05, 0.15);
-  if (w.id !== 'land') return w.surface(x, z).kind === 'gravel' ? out.setRGB(0.72, 0.66, 0.5) : out.setRGB(0.34 + Math.sin(x * 0.05) * 0.02, 0.54 + Math.sin(z * 0.04) * 0.03, 0.26);
+  if (w.roadKind) return out.setRGB(0.1 * k + n1 * 0.02, 0.125 * k, 0.05 * k);
+  // Rennstrecke: gepflegter Rasen, Kiesbetten in den Kurven
+  if (w.id !== 'land') return w.surface(x, z).kind === 'gravel' ? out.setRGB(0.42 * k, 0.36 * k, 0.26 * k) : out.setRGB(0.125 * k, 0.165 * k, 0.06 * k);
   const forest = forestAt(x, z);
   const field = Math.sin(x * 0.013 + 0.4) * Math.sin(z * 0.017 - 1.1);
   // Ufer am See: heller Sand bzw. Kies
   const lk = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
-  if (lk < 1.12) return out.setRGB(0.66, 0.6, 0.45);
+  if (lk < 1.12) return out.setRGB(0.34 * k, 0.29 * k, 0.2 * k);
   // Im Ort Rasen statt Feld
-  if (Math.hypot(x, z) < 175) return out.setRGB(0.4, 0.58, 0.28);
-  if (forest > 0.12) out.setRGB(0.2, 0.3, 0.16);
-  else if (field > 0.55) out.setRGB(0.72, 0.64, 0.3); // reifes Feld
-  else if (field < -0.6) out.setRGB(0.44, 0.38, 0.24); // Acker
-  else out.setRGB(0.36 + h * 0.003, 0.52 + Math.sin(x * 0.05) * 0.03, 0.25);
+  if (Math.hypot(x, z) < 175) return out.setRGB(0.13 * k, 0.165 * k, 0.062 * k);
+  if (forest > 0.12) out.setRGB(0.075 * k, 0.085 * k, 0.036 * k);
+  else if (field > 0.55) out.setRGB(0.4 * k, 0.31 * k, 0.125 * k); // reifes Feld
+  else if (field < -0.6) out.setRGB(0.17 * k, 0.12 * k, 0.075 * k); // Acker
+  else out.setRGB((0.142 + n1 * 0.03 + h * 0.0008) * k, 0.166 * k, 0.064 * k);
   return out;
 }
 
@@ -69,7 +75,7 @@ function terrainTile(w: DriveWorld, heights: Float32Array, fine: number, cx: num
 }
 
 /** Band entlang der Straße (Fahrbahn, Linien, Bankett) zwischen den seitlichen Abständen a und b. */
-function band(w: DriveWorld, a: number, b: number, lift: number, keep: (i: number) => boolean) {
+function band(w: DriveWorld, a: number, b: number, lift: number, keep: (i: number) => boolean, lane = false) {
   const pos: number[] = [];
   const idx: number[] = [];
   const s = w.samples;
@@ -84,7 +90,9 @@ function band(w: DriveWorld, a: number, b: number, lift: number, keep: (i: numbe
     // Asphaltstruktur: 6 m je Kachel längs, quer über die ganze Breite
     const v0 = p.s / 6;
     const v1 = v0 + 2 / 6;
-    uv.push(0, v0, (b - a) / 6, v0, 0, v1, (b - a) / 6, v1);
+    // Fahrbahn: ein Bild über die ganze Breite, 18 m lang
+    if (lane) uv.push(0, p.s / 18, 1, p.s / 18, 0, (p.s + 2) / 18, 1, (p.s + 2) / 18);
+    else uv.push(0, v0, (b - a) / 6, v0, 0, v1, (b - a) / 6, v1);
     idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
     v += 4;
   }
@@ -167,6 +175,9 @@ function wallBand(w: DriveWorld, off: (i: number) => number, y0: number, y1: num
   return g;
 }
 
+/** Querschnitt der Schutzplanke: Höhe und Tiefe zur Fahrbahn (m). */
+const RAIL_PROFILE: [number, number][] = [[0.45, 0], [0.49, 0.06], [0.55, 0.075], [0.6, 0.015], [0.65, 0.015], [0.7, 0.075], [0.76, 0.06], [0.8, 0]];
+
 /** Leitplanke: Pfosten alle 4 m (Instanzen) und das Profilband. */
 function rails(w: DriveWorld) {
   const s = w.samples;
@@ -187,10 +198,12 @@ function rails(w: DriveWorld) {
           for (const r of [p, q]) {
             const x = r.x + r.nx * side * w.railOffset;
             const z = r.z + r.nz * side * w.railOffset;
-            pos.push(x, r.y + 0.48, z, x, r.y + 0.78, z);
+            // Schutzplanke im W-Profil: zwei Wülste zur Fahrbahn hin
+            for (const [y, d] of RAIL_PROFILE) pos.push(x - r.nx * side * d, r.y + y, z - r.nz * side * d);
           }
-          idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
-          v += 4;
+          const K = RAIL_PROFILE.length;
+          for (let k = 0; k < K - 1; k++) idx.push(v + k, v + k + 1, v + k + K, v + k + 1, v + k + K + 1, v + k + K);
+          v += K * 2;
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -229,6 +242,59 @@ function Instances({ geometry, material, matrices, colors, cull = false }: { geo
   return <instancedMesh ref={ref} args={[geometry, material, matrices.length]} frustumCulled={cull} raycast={() => null} />;
 }
 
+/** Holzfarben der Scheunen und Schuppen. */
+const BARN = new Set(['#9b2d22', '#7d6a55']);
+
+/** Haus: Wände mit Bildkoordinaten, zwei Dachflächen mit Überstand, Giebeldreiecke. */
+function houseGeometry() {
+  // Dach im Einheitsmaß: First längs z, Traufen bei x = ±0,5
+  const slab = (s: number) => {
+    const l = Math.hypot(0.6, 0.6);
+    const g = new THREE.BoxGeometry(l, 0.045, 1.12);
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 5, uv.getX(i) * 4);
+    return g.rotateZ(-s * (Math.PI / 4)).translate(s * 0.3, 0.27, 0);
+  };
+  const roof = mergeGeometries([slab(1), slab(-1)]);
+  const tri = new THREE.Shape([new THREE.Vector2(-0.476, 0), new THREE.Vector2(0.476, 0), new THREE.Vector2(0, 0.5)]);
+  const gable = new THREE.ExtrudeGeometry(tri, { depth: 0.998, bevelEnabled: false }).translate(0, 0, -0.499);
+  return { roof, gable };
+}
+
+/** Grasbüschel am Straßenrand: dicht neben der Fahrbahn, in Blöcken von 120 m Strecke. */
+function roadsideGrass(w: DriveWorld) {
+  const out: Plant[][] = [];
+  const n = w.samples.length;
+  const c = new THREE.Color();
+  let seed = 5;
+  const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i0 = 0; i0 < n; i0 += 60) {
+    const list: Plant[] = [];
+    for (let i = i0; i < Math.min(n, i0 + 60); i++) {
+      const p = w.samples[i];
+      if (p.crossing) continue;
+      for (const sd of [1, -1])
+        for (let k = 0; k < 9; k++) {
+          const d = w.roadWidth / 2 + 1.25 + Math.pow(r(), 1.7) * 11;
+          const a = r() * 2;
+          const x = p.x + p.nx * sd * d + p.tx * a;
+          const z = p.z + p.nz * sd * d + p.tz * a;
+          const kind = w.surface(x, z).kind;
+          if (w.onPad(x, z) || kind === 'gravel' || (w.id === 'land' && w.inLake(x, z))) continue;
+          const y = w.ground(x, z);
+          if (w.water && y < w.water.y) continue;
+          if (w.houses.some((h) => Math.abs(h.x - x) < 8 && Math.abs(h.z - z) < 8)) continue;
+          groundColor(x, z, y, c, w);
+          const h = (w.id === 'land' && !p.town ? 0.32 : 0.16) + r() * 0.3 * (p.town ? 0.4 : 1);
+          // Farbe der Wiese aufnehmen (Bild ist auf mittleres Grün gemalt)
+          list.push({ x, y: y - 0.03, z, w: 0.6 + r() * 0.6, h, cell: 0, tint: new THREE.Color(0.55 + c.r * 3, 0.6 + c.g * 2.4, 0.5 + c.b * 5) });
+        }
+    }
+    if (list.length) out.push(list);
+  }
+  return out;
+}
+
 const built = new Map<string, ReturnType<typeof build>>();
 function build(w: DriveWorld) {
   const ROAD_WIDTH = w.roadWidth;
@@ -239,7 +305,7 @@ function build(w: DriveWorld) {
   const grass = grassDetailTexture().clone();
   grass.repeat.set(TILE / 4, TILE / 4);
   grass.needsUpdate = true;
-  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grass, color: '#d6e3c4' });
+  const groundMat = groundMaterial(grass, { vertexColors: true });
   for (let cx = -w.extent + TILE / 2; cx < w.extent; cx += TILE)
     for (let cz = -w.extent + TILE / 2; cz < w.extent; cz += TILE) {
       const lod = new THREE.LOD();
@@ -256,7 +322,7 @@ function build(w: DriveWorld) {
     }
   const notCross = (i: number) => !w.samples[i].crossing;
   const dashed = (i: number) => !w.samples[i].crossing && Math.floor(w.samples[i].s / 6) % 2 === 0;
-  const road = band(w, -ROAD_WIDTH / 2, ROAD_WIDTH / 2, 0.02, () => true);
+  const road = band(w, -ROAD_WIDTH / 2, ROAD_WIDTH / 2, 0.02, () => true, !rally);
   const shoulder = mergeGeometries([band(w, ROAD_WIDTH / 2, ROAD_WIDTH / 2 + 0.9, 0.0, () => true), band(w, -ROAD_WIDTH / 2 - 0.9, -ROAD_WIDTH / 2, 0.0, () => true)]);
   // Rallyepiste: keine Fahrbahnmarkierung
   const lines = rally ? new THREE.BufferGeometry() : mergeGeometries([band(w, ROAD_WIDTH / 2 - 0.35, ROAD_WIDTH / 2 - 0.2, 0.035, notCross), band(w, -ROAD_WIDTH / 2 + 0.2, -ROAD_WIDTH / 2 + 0.35, 0.035, notCross), ...(land ? [band(w, -0.07, 0.07, 0.035, dashed)] : [])]);
@@ -297,50 +363,35 @@ function build(w: DriveWorld) {
     });
   }
   const rail = rails(w);
-  // Bäume: Nadelbaum (Kegel) und Laubbaum (Kugel), Stamm gemeinsam
-  // Nadelbaum aus drei gestaffelten Kegeln (wirkt wie Astetagen), Laubbaum als grob facettierte Kugel
-  const cone = mergeGeometries([new THREE.ConeGeometry(1, 0.55, 7).translate(0, 0.275, 0), new THREE.ConeGeometry(0.78, 0.5, 7).translate(0, 0.52, 0), new THREE.ConeGeometry(0.52, 0.45, 7).translate(0, 0.775, 0)]);
-  const crown = new THREE.IcosahedronGeometry(1, 1);
-  const trunk = new THREE.CylinderGeometry(0.16, 0.22, 1, 4, 1, true).translate(0, 0.5, 0);
   // Bäume in Blöcken von ~410 m: Blöcke außerhalb des Blickfelds werden gar nicht gezeichnet
   const CHUNK = 410;
-  const chunks = new Map<string, { conif: THREE.Matrix4[]; leafy: THREE.Matrix4[]; trunks: THREE.Matrix4[]; leafColors: THREE.Color[]; conifColors: THREE.Color[] }>();
-  const q = new THREE.Quaternion();
+  const chunks = new Map<string, Plant[]>();
   for (const t of w.trees) {
     const ck = Math.floor(t.x / CHUNK) + ',' + Math.floor(t.z / CHUNK);
-    if (!chunks.has(ck)) chunks.set(ck, { conif: [], leafy: [], trunks: [], leafColors: [], conifColors: [] });
-    const { conif, leafy, trunks, leafColors, conifColors } = chunks.get(ck)!;
-    const y = w.ground(t.x, t.z);
-    const rot = q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (t.x * 13 + t.z * 7) % 6.28);
-    trunks.push(new THREE.Matrix4().compose(new THREE.Vector3(t.x, y - 0.2, t.z), rot, new THREE.Vector3(1, t.kind ? t.h * 0.45 : t.h * 0.3, 1)));
-    if (t.kind === 0) {
-      conif.push(new THREE.Matrix4().compose(new THREE.Vector3(t.x, y + t.h * 0.18, t.z), rot, new THREE.Vector3(t.h * 0.26, t.h * 0.86, t.h * 0.26)));
-      conifColors.push(new THREE.Color().setHSL(0.3 + ((t.x * 0.29) % 0.04), 0.38, 0.17 + ((t.z * 0.11) % 0.06)));
-    }
-    else {
-      leafy.push(new THREE.Matrix4().compose(new THREE.Vector3(t.x, y + t.h * 0.62, t.z), rot, new THREE.Vector3(t.h * 0.34, t.h * 0.3, t.h * 0.34)));
-      leafColors.push(new THREE.Color().setHSL(0.24 + ((t.x * 0.37) % 0.06), 0.45, 0.28 + ((t.z * 0.13) % 0.08)));
-    }
+    (chunks.get(ck) ?? chunks.set(ck, []).get(ck)!).push(treePlant(t.x, w.ground(t.x, t.z), t.z, t.h, t.kind === 0));
   }
+  const tufts = roadsideGrass(w);
   // Häuser: Kasten und Satteldach als Instanzen mit Farbe je Haus
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const roofShape = new THREE.Shape([new THREE.Vector2(-0.55, 0), new THREE.Vector2(0.55, 0), new THREE.Vector2(0, 0.55)]);
-  const roof = new THREE.ExtrudeGeometry(roofShape, { depth: 1.08, bevelEnabled: false }).translate(0, 0, -0.54);
   const walls: THREE.Matrix4[] = [];
   const roofs: THREE.Matrix4[] = [];
   const wallColors: THREE.Color[] = [];
+  const gableColors: THREE.Color[] = [];
   const roofColors: THREE.Color[] = [];
-  const winRows: THREE.Matrix4[] = [];
+  const barns: THREE.Matrix4[] = [];
+  const barnColors: THREE.Color[] = [];
+  const chimneys: THREE.Matrix4[] = [];
   for (const h of w.houses) {
     const y = w.ground(h.x, h.z) - 0.3;
     const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.rot);
-    walls.push(new THREE.Matrix4().compose(new THREE.Vector3(h.x, y, h.z), rot, new THREE.Vector3(h.w, h.h, h.d)));
+    // Wohnhäuser mit Fenstern; Scheunen, Schuppen und Kirche ohne
+    const barn = BARN.has(h.color) || (land && (h.w < 6 || h.w > 14));
+    (barn ? barns : walls).push(new THREE.Matrix4().compose(new THREE.Vector3(h.x, y, h.z), rot, new THREE.Vector3(h.w, h.h, h.d)));
+    if (!barn) chimneys.push(new THREE.Matrix4().compose(new THREE.Vector3(h.x + Math.cos(h.rot) * h.w * 0.22, y + h.h + h.d * 0.28, h.z - Math.sin(h.rot) * h.w * 0.22), rot, new THREE.Vector3(0.7, 1.9, 0.7)));
     roofs.push(new THREE.Matrix4().compose(new THREE.Vector3(h.x, y + h.h, h.z), rot.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)), new THREE.Vector3(h.d * 1.05, h.d * 0.75, h.w)));
-    wallColors.push(new THREE.Color(h.color));
-    roofColors.push(new THREE.Color(h.x > 0 ? '#8a3a2a' : '#5b4a44'));
-    // Fensterbänder auf beiden Längsseiten
-    // Fensterbänder: dunkler Streifen, der auf beiden Längsseiten knapp aus der Wand tritt
-    for (const fl of [0.3, 0.68]) winRows.push(new THREE.Matrix4().compose(new THREE.Vector3(h.x, y + h.h * fl, h.z), rot, new THREE.Vector3(h.w * 0.8, 0.9, h.d + 0.06)));
+    (barn ? barnColors : wallColors).push(new THREE.Color(h.color));
+    gableColors.push(new THREE.Color(h.color).multiplyScalar(0.92));
+    roofColors.push(new THREE.Color(h.x > 0 ? '#b5583c' : '#7d6258'));
   }
   // Laternen
   const pole = new THREE.CylinderGeometry(0.07, 0.09, 6, 6).translate(0, 3, 0);
@@ -432,7 +483,7 @@ function build(w: DriveWorld) {
   }
   const standGeo = standParts.length ? new Map(['#2f5fa8', '#d0d4d8', '#e8ecef', '#8d949b'].map((c) => [c, mergeGeometries(standParts.filter((p) => p.color === c).map((p) => p.geo))])) : new Map();
   const water = w.water ? new THREE.PlaneGeometry(w.water.w, w.water.d).rotateX(-Math.PI / 2).translate(w.water.x, w.water.y, w.water.z) : null;
-  return { rubber, tyres, ads, leitpfosten, land, kerbRed, kerbWhite, standGeo, water, w, tiles, road, shoulder, lines, rail, cone, crown, trunk, chunks: [...chunks.values()], box, roof, walls, roofs, wallColors, roofColors, winRows, pole, lampHead, poles, heads, groundMat, pad, marks, cones, coneGeo, gravel, baleGeo, baleMats, lake, fencePosts, fence };
+  return { rubber, tyres, ads, leitpfosten, land, kerbRed, kerbWhite, standGeo, water, w, tiles, road, shoulder, lines, rail, chunks: [...chunks.values()], tufts, box, ...houseGeometry(), walls, roofs, wallColors, roofColors, gableColors, barns, barnColors, chimneys, pole, lampHead, poles, heads, groundMat, pad, marks, cones, coneGeo, gravel, baleGeo, baleMats, lake, fencePosts, fence };
 }
 
 export function DriveScenery({ world, snowy = false, wet = false, season = 'summer', trees = 1, far = 800 }: { world: DriveWorld; snowy?: boolean; wet?: boolean; season?: Season; trees?: number; far?: number }) {
@@ -443,26 +494,28 @@ export function DriveScenery({ world, snowy = false, wet = false, season = 'summ
   }, [world]);
   const mats = useMemo(
     () => ({
-      road: new THREE.MeshLambertMaterial({ color: '#4f5257', map: roadTexture(), side: THREE.DoubleSide }),
-      shoulder: new THREE.MeshLambertMaterial({ color: '#7b7466', side: THREE.DoubleSide }),
-      line: new THREE.MeshBasicMaterial({ color: '#e9e9e4', side: THREE.DoubleSide }),
-      rail: new THREE.MeshLambertMaterial({ color: '#c6ccd2', side: THREE.DoubleSide }),
+      // Standardmaterial, damit nasse Fahrbahn den Himmel spiegelt
+      road: new THREE.MeshStandardMaterial({ color: '#aeaba5', map: laneTexture(), roughness: 0.96, side: THREE.DoubleSide, envMapIntensity: 0.25 }),
+      shoulder: new THREE.MeshLambertMaterial({ color: '#8d8370', map: roadTexture(), side: THREE.DoubleSide }),
+      line: new THREE.MeshLambertMaterial({ color: '#dcdcd4', side: THREE.DoubleSide }),
+      rail: new THREE.MeshStandardMaterial({ color: '#a9b0b6', metalness: 0.75, roughness: 0.42, side: THREE.DoubleSide }),
       post: new THREE.MeshLambertMaterial({ color: '#8d949b' }),
-      conif: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
-      leafy: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
-      trunk: new THREE.MeshLambertMaterial({ color: '#5a4430' }),
-      wall: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
-      roof: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
-      win: new THREE.MeshLambertMaterial({ color: '#3a4656' }),
+      tree: foliageMaterial('tree'),
+      grass: foliageMaterial('grass'),
+      wall: new THREE.MeshLambertMaterial({ map: facadeTexture() }),
+      plank: new THREE.MeshLambertMaterial({ map: planksTexture() }),
+      gable: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+      roof: new THREE.MeshLambertMaterial({ map: roofTexture() }),
+      brick: new THREE.MeshLambertMaterial({ color: '#8a5a48' }),
       pole: new THREE.MeshLambertMaterial({ color: '#5d636a' }),
       lamp: new THREE.MeshBasicMaterial({ color: '#fff4d0' }),
-      pad: new THREE.MeshLambertMaterial({ color: '#55585d', map: (() => {
+      pad: new THREE.MeshLambertMaterial({ color: '#8f9094', map: (() => {
         const t = roadTexture().clone();
         t.repeat.set((PAD.maxX - PAD.minX) / 6, (PAD.maxZ - PAD.minZ) / 6);
         t.needsUpdate = true;
         return t;
       })() }),
-      water: new THREE.MeshPhongMaterial({ color: '#3f7192', specular: '#cfe6ff', shininess: 80, transparent: true, opacity: 0.88 }),
+      water: new THREE.MeshStandardMaterial({ color: '#1f3f46', roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.92, envMapIntensity: 1.2 }),
       wood: new THREE.MeshLambertMaterial({ color: '#8a6a48' }),
       gravel: new THREE.MeshLambertMaterial({ color: '#a39784', side: THREE.DoubleSide }),
       cone: new THREE.MeshLambertMaterial({ color: '#ff7a1a' }),
@@ -478,42 +531,39 @@ export function DriveScenery({ world, snowy = false, wet = false, season = 'summ
     [],
   );
   const postGeo = useMemo(() => new THREE.BoxGeometry(0.12, 0.7, 0.12), []);
-  // Niedrige Grafikstufe: nur ein Teil der Bäume wird gezeichnet (fest nach Lage ausgewählt, Stamm und Krone gemeinsam).
+  const G = useGfxSettings();
+  const treeGeo = useMemo(() => crossGeometry(G.detail ? 3 : 2), [G.detail]);
+  const grassGeo = useMemo(() => crossGeometry(2, 1.4), []);
+  // Niedrige Grafikstufe: nur ein Teil der Bäume wird gezeichnet (fest nach Lage ausgewählt).
   // Als Hindernis bleiben alle Bäume bestehen – das ist nur Darstellung.
   const treeChunks = useMemo(() => {
     if (trees >= 1) return b.chunks;
-    const keep = (m: THREE.Matrix4) => {
-      const e = m.elements;
-      const h = Math.abs(Math.sin(e[12] * 12.9898 + e[14] * 78.233) * 43758.5453) % 1;
-      return h < trees;
-    };
-    return b.chunks.map((c) => {
-      const conifKeep = c.conif.map(keep);
-      const leafyKeep = c.leafy.map(keep);
-      return {
-        trunks: c.trunks.filter(keep),
-        conif: c.conif.filter((_, i) => conifKeep[i]),
-        conifColors: c.conifColors.filter((_, i) => conifKeep[i]),
-        leafy: c.leafy.filter((_, i) => leafyKeep[i]),
-        leafColors: c.leafColors.filter((_, i) => leafyKeep[i]),
-      };
-    });
+    return b.chunks.map((c) => c.filter((p) => Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1 < trees));
   }, [b, trees]);
   // Witterung und Jahreszeit: Schnee auf Wiesen und Bäumen, nasse (dunklere) Straße, Herbstlaub, kahler Winter
   const snowMat = useMemo(() => {
-    const t = grassDetailTexture().clone();
-    t.repeat.set(TILE / 6, TILE / 6);
-    t.needsUpdate = true;
-    return new THREE.MeshLambertMaterial({ map: t, color: '#f3f6fa' });
+    return new THREE.MeshLambertMaterial({ color: '#e6ecf3' });
   }, []);
   useEffect(() => {
     for (const t of b.tiles) for (const l of t.levels) (l.object as THREE.Mesh).material = snowy ? snowMat : b.groundMat;
     const own = world.roadKind;
-    mats.road.color.set(own === 'gravel' ? '#b39c7c' : own === 'mud' ? '#6e5a44' : own === 'snow' ? '#e9edf2' : snowy ? '#8d939a' : wet ? '#35383d' : '#4f5257');
-    mats.shoulder.color.set(snowy ? '#e4e8ee' : own === 'mud' ? '#5a4a38' : '#7b7466');
-    mats.leafy.color.set(snowy ? '#e6ece8' : season === 'autumn' ? '#ffb46a' : season === 'winter' ? '#a8987e' : season === 'spring' ? '#d8ffc8' : '#ffffff');
-    mats.conif.color.set(snowy ? '#cfdcd4' : '#ffffff');
-    mats.trunk.color.set(snowy ? '#6a5640' : '#5a4430');
+    mats.road.color.set(own === 'gravel' ? '#b39c7c' : own === 'mud' ? '#6e5a44' : own === 'snow' ? '#e9edf2' : snowy ? '#e4e8ec' : wet ? '#6d7075' : '#aeaba5');
+    mats.road.map = own ? roadTexture() : laneTexture();
+    mats.road.roughness = wet ? 0.22 : 0.94;
+    mats.road.envMapIntensity = wet ? 1.1 : 0.25;
+    // Schnee ohne die dunkle Körnung des Banketts
+    const bare = snowy ? null : roadTexture();
+    if (mats.shoulder.map !== bare) {
+      mats.shoulder.map = bare;
+      mats.shoulder.needsUpdate = true;
+    }
+    mats.shoulder.color.set(snowy ? '#e4e8ee' : own === 'mud' ? '#5a4a38' : '#8d8370');
+    const fx = mats.tree.fx;
+    fx.uSnow.value = snowy ? 0.8 : 0;
+    fx.uLeaf.value.set(season === 'autumn' ? '#e08a28' : season === 'winter' ? '#8a7454' : '#a8d860');
+    fx.uLeafMix.value = season === 'autumn' ? 0.75 : season === 'winter' ? 0.85 : season === 'spring' ? 0.35 : 0;
+    mats.grass.fx.uLeaf.value.set(season === 'winter' ? '#a09060' : '#b89a50');
+    mats.grass.fx.uLeafMix.value = season === 'autumn' ? 0.35 : season === 'winter' ? 0.6 : 0;
   }, [b, snowy, wet, season, world, mats, snowMat]);
   const leitGeo = useMemo(() => ({ post: new THREE.BoxGeometry(0.12, 1.0, 0.1).translate(0, 0.5, 0), band: new THREE.BoxGeometry(0.125, 0.22, 0.105).translate(0, 0.78, 0) }), []);
   return (
@@ -561,15 +611,14 @@ export function DriveScenery({ world, snowy = false, wet = false, season = 'summ
       {far >= 700 && <Mountains />}
       <Instances geometry={postGeo} material={mats.post} matrices={b.rail.posts} />
       {treeChunks.map((c, i) => (
-        <group key={i}>
-          <Instances geometry={b.trunk} material={mats.trunk} matrices={c.trunks} cull />
-          {c.conif.length > 0 && <Instances geometry={b.cone} material={mats.conif} matrices={c.conif} colors={c.conifColors} cull />}
-          {c.leafy.length > 0 && <Instances geometry={b.crown} material={mats.leafy} matrices={c.leafy} colors={c.leafColors} cull />}
-        </group>
+        <Plants key={i} plants={c} material={mats.tree} geometry={treeGeo} />
       ))}
+      {G.decor && !snowy && b.tufts.map((c, i) => <Plants key={'g' + i} plants={c} material={mats.grass} geometry={grassGeo} near={85} />)}
       <Instances geometry={b.box} material={mats.wall} matrices={b.walls} colors={b.wallColors} />
+      {b.barns.length > 0 && <Instances geometry={b.box} material={mats.plank} matrices={b.barns} colors={b.barnColors} />}
+      <Instances geometry={b.gable} material={mats.gable} matrices={b.roofs} colors={b.gableColors} />
       <Instances geometry={b.roof} material={mats.roof} matrices={b.roofs} colors={b.roofColors} />
-      <Instances geometry={b.box} material={mats.win} matrices={b.winRows} />
+      <Instances geometry={b.box} material={mats.brick} matrices={b.chimneys} />
       <Instances geometry={b.pole} material={mats.pole} matrices={b.poles} />
       <Instances geometry={b.lampHead} material={mats.lamp} matrices={b.heads} />
       {b.w.signs.map((s, i) =>
