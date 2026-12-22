@@ -1,3 +1,5 @@
+import { Trees } from './nature';
+import { Person } from './Person';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -189,6 +191,13 @@ function JunkCar({ slot }: { slot: number }) {
   );
 }
 
+/** Baumreihen rund um den Platz (hinter dem Zaun). */
+const JUNK_TREES = Array.from({ length: 56 }, (_, i) => {
+  const a = (i / 56) * Math.PI * 2;
+  const k = 1 + 0.35 * Math.abs(Math.sin(i * 2.9));
+  return { x: (JUNK.minX + JUNK.maxX) / 2 + Math.cos(a) * ((JUNK.maxX - JUNK.minX) / 2 + 9) * k, z: (JUNK.minZ + JUNK.maxZ) / 2 + Math.sin(a) * ((JUNK.maxZ - JUNK.minZ) / 2 + 9) * k, h: 8 + 5 * Math.abs(Math.sin(i * 1.9)), conifer: i % 3 === 0 };
+});
+
 export function Junkyard() {
   const ground = useMemo(() => {
     const t = asphaltTexture().clone();
@@ -208,6 +217,7 @@ export function Junkyard() {
         <planeGeometry args={[JUNK.maxX - JUNK.minX + 30, JUNK.maxZ - JUNK.minZ + 30]} />
         <meshStandardMaterial map={ground} color="#7a7468" roughness={0.95} />
       </mesh>
+      <Trees list={JUNK_TREES} />
       <mesh geometry={stacks} material={decoMaterials()} castShadow receiveShadow />
       <mesh geometry={fence()} material={decoMaterials()} />
       {/* Motoren auf Paletten (Dekoration – die kaufbaren stecken in den Autos) */}
@@ -227,14 +237,7 @@ export function Junkyard() {
       </Interactable>
       {/* Betreiber */}
       <group position={[OFFICE[0] + 1.5, 0, OFFICE[2] + 1.9]}>
-        <mesh position={[0, 0.8, 0]} castShadow>
-          <capsuleGeometry args={[0.22, 0.9, 4, 10]} />
-          <meshStandardMaterial color="#2f6b3a" roughness={0.85} />
-        </mesh>
-        <mesh position={[0, 1.62, 0]}>
-          <sphereGeometry args={[0.15, 14, 12]} />
-          <meshStandardMaterial color="#d9a77f" roughness={0.8} />
-        </mesh>
+        <Person top="#2f5a3a" legs="#3a3f38" hair="#5a5048" />
       </group>
       <Interactable id="junk_tools" label="Werkzeug zum Ausleihen" onUse={() => (coopActive() ? openBox('schrott') : setPanel('cabinet'))} position={RACK} halo={[2.6, 2.3, 0.7]} haloPos={[0, 1.15, 0]}>
         <mesh position={[0, 1.15, 0]}>

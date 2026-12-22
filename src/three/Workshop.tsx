@@ -4,8 +4,10 @@ import { useGame } from '../game/store';
 import { Interactable } from './Interactable';
 import { BAY_Z, ROOM } from './player';
 import { GapWall } from './Annex';
-import { concreteTexture, floorRoughTexture, screenTexture, shadeTexture, textTexture, wallTexture } from './textures';
-import { decoMaterials, hallDecor } from './workshopDecor';
+import { concreteTexture, floorRoughTexture, screenTexture, shadeTexture, skylightTexture, textTexture, trapezoidTexture, wallTexture } from './textures';
+import { DECO, decoMaterials, hallDecor } from './workshopDecor';
+import { Mesher } from './mesher';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { useGfxSettings } from './gfx';
 import { coopActive, openBox } from '../net/coop';
 
@@ -17,8 +19,7 @@ const H = ROOM.height;
 
 function Box({ p, s, c, m = 0.1, r = 0.8, shadow = false }: { p: V3; s: V3; c: string; m?: number; r?: number; shadow?: boolean }) {
   return (
-    <mesh position={p} castShadow={shadow} receiveShadow>
-      <boxGeometry args={s} />
+    <mesh position={p} castShadow={shadow} receiveShadow geometry={bevelBox(s)}>
       <meshStandardMaterial color={c} metalness={m} roughness={r} />
     </mesh>
   );
@@ -32,6 +33,65 @@ function Sign({ text, sub, p, rot, size, bg, fg }: { text: string; sub?: string;
       <meshStandardMaterial map={tex} roughness={0.7} />
     </mesh>
   );
+}
+
+/** Schrauberwand: Schlüsselsatz, Schraubendreher, Zangen, Hammer und Säge an Haken. */
+let wallTools: THREE.BufferGeometry | null = null;
+function toolWall() {
+  if (wallTools) return wallTools;
+  const m = new Mesher(10);
+  const C = DECO.chrome;
+  // x = von der Wand weg (−), y = hoch, z = entlang der Wand
+  const wrench = (z: number, y: number, l: number) => {
+    const w = 0.012 + l * 0.035;
+    m.rbox(C, [0.008, l, w], 0.003, [-0.03, y, z]);
+    m.torus(C, w * 0.95, w * 0.32, [-0.03, y - l / 2 - w * 0.6, z], [0, Math.PI / 2, 0], 14);
+    for (const s of [-1, 1]) m.rbox(C, [0.01, w * 1.9, w * 0.55], 0.003, [-0.03, y + l / 2 + w * 0.7, z + s * w * 0.75], [-s * 0.35, 0, 0]);
+    m.cyl(DECO.steelDark, 0.004, 0.004, 0.04, [-0.02, y + l / 2 - 0.02, z], [0, 0, Math.PI / 2], 6);
+  };
+  for (let i = 0; i < 9; i++) wrench(-1.12 + i * 0.085, 0.28 - i * 0.012, 0.14 + i * 0.022);
+  for (let i = 0; i < 6; i++) {
+    const z = -0.22 + i * 0.075;
+    m.cyl([DECO.red, DECO.yellow, DECO.blue][i % 3], 0.014, 0.017, 0.11, [-0.035, 0.36, z], undefined, 10);
+    m.cyl(C, 0.0045, 0.0045, 0.12 + i * 0.012, [-0.035, 0.245 - i * 0.006, z], undefined, 6);
+  }
+  // Zangen
+  for (let i = 0; i < 4; i++) {
+    const z = 0.36 + i * 0.13;
+    for (const s of [-1, 1]) {
+      m.tube([DECO.red, DECO.blue, DECO.yellow, DECO.black][i], [[-0.032, 0.02, z + s * 0.035], [-0.032, 0.12, z + s * 0.03], [-0.032, 0.22, z + s * 0.006]], 0.0085, 7);
+      m.rbox(C, [0.014, 0.075, 0.016], 0.005, [-0.032, 0.265, z + s * 0.009], [s * 0.1, 0, 0]);
+    }
+    m.cyl(C, 0.016, 0.016, 0.018, [-0.032, 0.222, z], [0, 0, Math.PI / 2], 12);
+  }
+  // Hämmer, Säge, Gabelschlüssel groß
+  for (const [z, l] of [[-1.08, 0.3], [-0.92, 0.26]] as const) {
+    m.cyl(DECO.wood, 0.012, 0.015, l, [-0.035, -0.3, z], undefined, 10);
+    m.rbox(DECO.steelDark, [0.032, 0.036, 0.115], 0.008, [-0.035, -0.3 + l / 2, z]);
+  }
+  m.box(C, [0.003, 0.09, 0.5], [-0.028, -0.24, -0.45], [0.08, 0, 0]);
+  m.rbox(DECO.wood, [0.024, 0.15, 0.1], 0.02, [-0.03, -0.27, -0.16]);
+  for (let i = 0; i < 3; i++) wrench(0.12 + i * 0.13, -0.26, 0.32 + i * 0.03);
+  // Ratsche und Steckschlüsselsatz auf Leiste
+  m.rbox(DECO.steelDark, [0.02, 0.03, 0.62], 0.004, [-0.025, -0.36, 0.86]);
+  for (let i = 0; i < 9; i++) m.cyl(C, 0.011 + i * 0.0018, 0.011 + i * 0.0018, 0.045, [-0.045, -0.32, 0.6 + i * 0.066], undefined, 12);
+  m.rbox(C, [0.02, 0.22, 0.018], 0.008, [-0.03, -0.1, 0.72]);
+  m.cyl(C, 0.024, 0.024, 0.026, [-0.03, 0.02, 0.72], [0, 0, Math.PI / 2], 16);
+  wallTools = m.build();
+  return wallTools;
+}
+
+const bevels = new Map<string, THREE.BufferGeometry>();
+/** Quader mit feiner Fase: die Kanten fangen Licht wie bei echten Möbeln und Blechteilen. */
+function bevelBox(s: V3) {
+  const key = s.join();
+  let g = bevels.get(key);
+  if (!g) {
+    const r = Math.min(0.012, Math.min(...s) * 0.3);
+    g = Math.min(...s) < 0.015 ? new THREE.BoxGeometry(...s) : new RoundedBoxGeometry(s[0], s[1], s[2], 2, r);
+    bevels.set(key, g);
+  }
+  return g;
 }
 
 /** Raum, Einrichtung und alle Stationen der Werkstatt (ohne Hebebühnen und Autos). */
@@ -49,7 +109,10 @@ export function Workshop() {
     const wall = wallTexture().clone();
     wall.repeat.set(5, 2);
     wall.needsUpdate = true;
-    return { floor, rough, wall, screen: screenTexture(), shade: shadeTexture() };
+    const ceiling = trapezoidTexture().clone();
+    ceiling.repeat.set(W / 1.2, 1);
+    ceiling.needsUpdate = true;
+    return { floor, rough, wall, screen: screenTexture(), shade: shadeTexture(), ceiling, sky: skylightTexture() };
   }, []);
   const center = useGame((s) => s.upgrades.includes('loc_center'));
   /** Ausbaustufe des Standorts: größere Betriebe haben einen glänzend beschichteten Boden und mehr Ausstattung. */
@@ -69,7 +132,7 @@ export function Workshop() {
       {/* Boden, Wände, Decke */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[CX, 0, 0]} receiveShadow>
         <planeGeometry args={[W, D]} />
-        <meshStandardMaterial map={tex.floor} roughnessMap={tex.rough} roughness={0.78 - tier * 0.1} metalness={0.05} color={tier >= 2 ? '#dfe6ee' : '#ffffff'} envMapIntensity={0.7 + tier * 0.15} />
+        <meshStandardMaterial map={tex.floor} roughnessMap={tex.rough} roughness={0.66 - tier * 0.08} metalness={0.05} color={tier >= 2 ? '#dfe6ee' : '#ffffff'} envMapIntensity={0.7 + tier * 0.15} bumpMap={G.detail ? tex.floor : null} bumpScale={0.5} />
       </mesh>
       {/* Ausstattung: Decke, Leitungen, Reifenregal, Fässer, Kleinteile */}
       <mesh geometry={decor} material={decoMaterials()} castShadow receiveShadow raycast={() => null} />
@@ -95,7 +158,7 @@ export function Workshop() {
         <group key={i} position={w.p} rotation={[0, w.r, 0]}>
           <mesh receiveShadow>
             <planeGeometry args={[w.w, H]} />
-            <meshStandardMaterial map={tex.wall} roughness={0.95} />
+            <meshStandardMaterial map={tex.wall} bumpMap={G.detail ? tex.wall : null} bumpScale={2.2} roughness={0.92} />
           </mesh>
           <mesh position={[0, -H / 2 + 0.6, 0.006]}>
             <planeGeometry args={[w.w, 1.2]} />
@@ -109,7 +172,7 @@ export function Workshop() {
       ))}
       <mesh rotation={[Math.PI / 2, 0, 0]} position={[CX, H, 0]}>
         <planeGeometry args={[W, D]} />
-        <meshStandardMaterial color="#c9c7c0" roughness={1} />
+        <meshStandardMaterial map={tex.ceiling} bumpMap={G.detail ? tex.ceiling : null} bumpScale={3} color="#dcdad4" roughness={0.75} metalness={0.15} />
       </mesh>
       {/* Deckenträger und Leuchtstoffröhren */}
       {[-3.4, 0, 3.4].map((z) => (
@@ -132,7 +195,7 @@ export function Workshop() {
           <group key={`${z}${x}`} position={[x, 3.3, z]} rotation={[0, z < 0 ? 0 : Math.PI, 0]}>
             <mesh>
               <planeGeometry args={[2.2, 0.9]} />
-              <meshStandardMaterial color="#cfe6ff" emissive="#9fc4e8" emissiveIntensity={0.9} />
+              <meshStandardMaterial color="#1a1d20" emissive="#ffffff" emissiveMap={tex.sky} emissiveIntensity={1.15} roughness={0.1} />
             </mesh>
             <Box p={[0, 0, 0.01]} s={[0.05, 0.9, 0.03]} c="#3f4650" />
             <Box p={[0, -0.47, 0.02]} s={[2.3, 0.06, 0.08]} c="#3f4650" />
@@ -203,9 +266,7 @@ export function Workshop() {
       </Interactable>
       <group position={[ROOM.maxX - 0.03, 1.75, -2.95]}>
         <Box p={[0, 0, 0]} s={[0.03, 1.1, 2.5]} c="#b9a27c" r={0.9} />
-        {[-0.95, -0.6, -0.25, 0.1, 0.45, 0.8].map((z, i) => (
-          <Box key={z} p={[-0.03, 0.1 - (i % 2) * 0.12, z]} s={[0.02, 0.5 - (i % 3) * 0.1, 0.05]} c="#c9ced4" m={0.95} r={0.25} />
-        ))}
+        <mesh geometry={toolWall()} material={decoMaterials()} castShadow raycast={() => null} />
         <mesh position={[-0.03, 0.28, 1.05]} rotation={[0, Math.PI / 2, 0]}>
           <torusGeometry args={[0.1, 0.012, 6, 18]} />
           <meshStandardMaterial color="#e3a81c" roughness={0.5} />

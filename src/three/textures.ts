@@ -101,8 +101,8 @@ export function asphaltTexture() {
       c.fillStyle = g;
       c.fillRect(0, 0, w, h);
     }
-    c.strokeStyle = 'rgba(30,30,32,0.35)';
-    c.lineWidth = 1.2;
+    c.strokeStyle = 'rgba(30,30,32,0.22)';
+    c.lineWidth = 0.8;
     for (let i = 0; i < 4; i++) {
       let x = r() * w;
       let y = r() * h;
@@ -258,63 +258,286 @@ export function screenTexture() {
   });
 }
 
-/** Feine Grasstruktur zum Einfärben des Geländes (Graustufen um Weiß: hellt die Vertexfarben nur leicht ab). */
+/** Wiesenstruktur zum Einfärben des Geländes: Halme, Klee und Erdflecken um mittleres Grau (nahtlos kachelbar). */
 export function grassDetailTexture() {
-  const t = canvasTexture('grassDetail', [256, 256], (c, w, h) => {
+  const t = canvasTexture('grassDetail', [512, 512], (c, w, h) => {
     const r = rng(53);
-    c.fillStyle = '#ececec';
+    c.fillStyle = '#757a70';
     c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9000; i++) {
-      const v = 175 + Math.floor(r() * 80);
-      c.fillStyle = `rgba(${v},${v},${v},0.55)`;
-      // kurze Halme
-      const x = r() * w;
-      const y = r() * h;
-      c.fillRect(x, y, 1, 2 + r() * 3);
+    // an allen Rändern gespiegelt weitergezeichnet, damit keine Naht entsteht
+    const tile = (x: number, y: number, m: number, draw: (x: number, y: number) => void) => {
+      for (const ox of [0, x < m ? w : x > w - m ? -w : NaN]) for (const oy of [0, y < m ? h : y > h - m ? -h : NaN]) if (!Number.isNaN(ox + oy)) draw(x + ox, y + oy);
+    };
+    for (let i = 0; i < 70; i++) {
+      const rad = 24 + r() * 60;
+      const v = r();
+      tile(r() * w, r() * h, rad, (x, y) => {
+        const g = c.createRadialGradient(x, y, 2, x, y, rad);
+        const col = v < 0.35 ? '92,84,62' : v < 0.7 ? '150,152,112' : '96,116,84';
+        g.addColorStop(0, `rgba(${col},0.4)`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        c.fillStyle = g;
+        c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      });
     }
-    for (let i = 0; i < 18; i++) {
-      const sx = r() * w;
-      const sy = r() * h;
-      const g = c.createRadialGradient(sx, sy, 2, sx, sy, 20 + r() * 50);
-      g.addColorStop(0, 'rgba(160,160,160,0.25)');
-      g.addColorStop(1, 'rgba(160,160,160,0)');
-      c.fillStyle = g;
-      c.fillRect(0, 0, w, h);
+    c.lineCap = 'round';
+    for (let i = 0; i < 15000; i++) {
+      const v = 70 + r() * 125;
+      const warm = r() * 26;
+      const a = -Math.PI / 2 + (r() - 0.5) * 2.2;
+      const l = 4 + r() * 9;
+      const lw = 0.7 + r() * 1.1;
+      tile(r() * w, r() * h, 14, (x, y) => {
+        c.strokeStyle = `rgba(${v + warm},${v + 12},${v - 18},0.6)`;
+        c.lineWidth = lw;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+        c.stroke();
+      });
     }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 
-/** Bergkette am Horizont: mehrere hintereinander liegende Silhouetten im Dunst (oben durchsichtig). */
+/** Bergkette am Horizont: gestaffelte Grate im Dunst mit Felsflanken, Schneefeldern und bewaldeten Vorbergen (oben durchsichtig). */
 export function mountainTexture() {
   const t = canvasTexture('mountains', [2048, 256], (c, w, h) => {
     const r = rng(77);
     c.clearRect(0, 0, w, h);
-    const layers: [string, number, number, number][] = [
-      ['rgba(150,170,195,0.9)', 0.42, 70, 3],
-      ['rgba(120,145,170,0.95)', 0.55, 55, 5],
-      ['rgba(95,120,120,1)', 0.7, 30, 9],
-    ];
-    for (const [col, base, amp, freq] of layers) {
-      c.fillStyle = col;
-      c.beginPath();
-      c.moveTo(0, h);
-      const ph = r() * 10;
-      const ph2 = r() * 10;
-      for (let x = 0; x <= w; x += 8) {
+    /** Gebirgsgrat: Summe periodischer Zacken (nahtlos über die volle Breite). */
+    const ridge = (freqs: number[], sharp: number) => {
+      const ph = freqs.map(() => r() * 6.28);
+      return (x: number) => {
         const u = (x / w) * Math.PI * 2;
-        // Periodisch über die volle Breite (nahtlos um den Horizont)
-        const y = h * base - amp * (0.55 * Math.sin(u * freq + ph) + 0.3 * Math.sin(u * freq * 2.7 + ph2) + 0.15 * Math.sin(u * freq * 6.1));
-        c.lineTo(x, y);
+        let v = 0;
+        let a = 1;
+        let sum = 0;
+        freqs.forEach((f, i) => {
+          const q = Math.sin(u * f + ph[i]);
+          v += a * (sharp ? 1 - Math.abs(q) * 1.6 : q);
+          sum += a;
+          a *= 0.55;
+        });
+        return v / sum;
+      };
+    };
+    const layers = [
+      { top: '#93a7bf', low: '#b4c6d8', base: 0.5, amp: 74, f: ridge([3, 7, 15, 31, 67, 131], 1), snow: 0.5 },
+      { top: '#76899b', low: '#a5b9c6', base: 0.66, amp: 46, f: ridge([4, 9, 21, 43, 89], 1), snow: 0 },
+      { top: '#5c7672', low: '#8fa79c', base: 0.8, amp: 26, f: ridge([5, 11, 23, 57], 0), snow: 0 },
+    ];
+    for (const L of layers) {
+      for (let x = 0; x < w; x++) {
+        const y = h * L.base - L.amp * L.f(x);
+        const g = c.createLinearGradient(0, y, 0, h);
+        // Flanken: je nach Hangneigung heller (Sonnenseite) oder dunkler
+        const slope = L.f(x + 3) - L.f(x - 3);
+        g.addColorStop(0, L.top);
+        g.addColorStop(1, L.low);
+        c.fillStyle = g;
+        c.fillRect(x, y, 1, h - y);
+        c.fillStyle = slope > 0 ? `rgba(255,248,235,${Math.min(0.2, slope * 1.1)})` : `rgba(30,45,70,${Math.min(0.24, -slope * 1.3)})`;
+        c.fillRect(x, y, 1, (h - y) * 0.6);
+        if (L.snow) {
+          const d = Math.max(0, h * L.snow - 14 - y) * (0.55 + 0.45 * Math.abs(Math.sin(x * 0.9) * Math.sin(x * 0.23)));
+          c.fillStyle = `rgba(240,245,251,${slope > 0 ? 0.75 : 0.45})`;
+          c.fillRect(x, y, 1, d);
+        }
       }
-      c.lineTo(w, h);
-      c.closePath();
-      c.fill();
     }
   });
   t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Hausfassade (Längsseite): Putz, zwei Geschosse mit Sprossenfenstern, Läden, Sockel. Die Putzfarbe kommt je Haus dazu. */
+export function facadeTexture() {
+  const t = canvasTexture('facade', [512, 384], (c, w, h) => {
+    const r = rng(101);
+    c.fillStyle = '#efeeea';
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) {
+      const v = 205 + r() * 45;
+      c.fillStyle = `rgba(${v},${v},${v - 4},0.35)`;
+      c.fillRect(r() * w, r() * h, 2, 2);
+    }
+    // Schatten unter der Traufe, Spritzwasser am Sockel
+    let g = c.createLinearGradient(0, 0, 0, 40);
+    g.addColorStop(0, 'rgba(40,40,46,0.45)');
+    g.addColorStop(1, 'rgba(40,40,46,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, 40);
+    c.fillStyle = '#8f8b84';
+    c.fillRect(0, h - 34, w, 34);
+    g = c.createLinearGradient(0, h - 90, 0, h - 34);
+    g.addColorStop(0, 'rgba(90,84,70,0)');
+    g.addColorStop(1, 'rgba(90,84,70,0.22)');
+    c.fillStyle = g;
+    c.fillRect(0, h - 90, w, 56);
+    const win = (x: number, y: number, ww: number, wh: number, door = false) => {
+      c.fillStyle = 'rgba(40,38,36,0.35)';
+      c.fillRect(x - 5, y - 3, ww + 12, wh + 9);
+      c.fillStyle = door ? '#5b4636' : '#f7f7f4';
+      c.fillRect(x - 5, y - 5, ww + 10, wh + 10);
+      const gg = c.createLinearGradient(x, y, x + ww * 0.6, y + wh);
+      gg.addColorStop(0, '#7f97ab');
+      gg.addColorStop(0.45, '#33414f');
+      gg.addColorStop(1, '#1b232b');
+      c.fillStyle = gg;
+      if (door) {
+        c.fillStyle = '#4a3729';
+        c.fillRect(x, y, ww, wh);
+        c.fillStyle = '#33414f';
+        c.fillRect(x + ww * 0.25, y + 8, ww * 0.5, wh * 0.25);
+        return;
+      }
+      c.fillRect(x, y, ww, wh);
+      // Vorhang
+      c.fillStyle = 'rgba(235,232,222,0.35)';
+      c.fillRect(x, y, ww * 0.2, wh);
+      c.fillRect(x + ww * 0.8, y, ww * 0.2, wh);
+      c.fillStyle = '#f7f7f4';
+      c.fillRect(x + ww / 2 - 2, y, 4, wh);
+      c.fillRect(x, y + wh * 0.34, ww, 3);
+      // Fensterbank und Läden
+      c.fillStyle = '#bdbab3';
+      c.fillRect(x - 8, y + wh + 5, ww + 16, 5);
+      c.fillStyle = '#5d6e5c';
+      for (const sx of [x - 29, x + ww + 7]) {
+        c.fillRect(sx, y - 4, 22, wh + 8);
+        c.fillStyle = 'rgba(0,0,0,0.22)';
+        for (let k = 0; k < wh; k += 6) c.fillRect(sx + 2, y + k, 18, 2);
+        c.fillStyle = '#5d6e5c';
+      }
+    };
+    for (const x of [66, 226, 390]) win(x, 58, 52, 78);
+    win(66, 222, 52, 78);
+    win(390, 222, 52, 78);
+    win(222, 222, 60, 126, true);
+  });
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Dachziegel in versetzten Reihen (Graustufen, Farbe je Haus). */
+export function roofTexture() {
+  const t = canvasTexture('rooftiles', [256, 256], (c, w, h) => {
+    const r = rng(113);
+    c.fillStyle = '#6a6a6a';
+    c.fillRect(0, 0, w, h);
+    const n = 8;
+    const s = w / n;
+    for (let y = 0; y < n; y++)
+      for (let x = -1; x < n; x++) {
+        const v = 150 + r() * 80;
+        const px = (x + (y % 2) * 0.5) * s;
+        const g = c.createLinearGradient(px, 0, px + s, 0);
+        g.addColorStop(0, `rgb(${v * 0.55},${v * 0.55},${v * 0.55})`);
+        g.addColorStop(0.35, `rgb(${v},${v},${v})`);
+        g.addColorStop(1, `rgb(${v * 0.6},${v * 0.6},${v * 0.6})`);
+        c.fillStyle = g;
+        c.beginPath();
+        c.roundRect(px + 1, y * s, s - 2, s * 0.96, [0, 0, 8, 8]);
+        c.fill();
+        c.fillStyle = 'rgba(0,0,0,0.4)';
+        c.fillRect(px, y * s, s, 3);
+      }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Senkrechte Holzschalung (Scheune), Farbe je Gebäude. */
+export function planksTexture() {
+  const t = canvasTexture('planks', [256, 256], (c, w, h) => {
+    const r = rng(127);
+    for (let x = 0; x < w; x += 16) {
+      const v = 165 + r() * 70;
+      c.fillStyle = `rgb(${v},${v},${v})`;
+      c.fillRect(x, 0, 16, h);
+      for (let k = 0; k < 22; k++) {
+        c.fillStyle = `rgba(${r() > 0.5 ? 255 : 20},${r() > 0.5 ? 255 : 20},20,0.07)`;
+        c.fillRect(x + r() * 15, r() * h, 1, 20 + r() * 120);
+      }
+      c.fillStyle = 'rgba(0,0,0,0.6)';
+      c.fillRect(x, 0, 2, h);
+    }
+    const g = c.createLinearGradient(0, 0, 0, 36);
+    g.addColorStop(0, 'rgba(0,0,0,0.45)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, 36);
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+/**
+ * Fahrbahn über die ganze Breite (u = quer, v = 18 m längs): Körnung, polierte Reifenspuren, Ölstreifen in der Spurmitte,
+ * vergossene Risse, Flickstellen und ausgefranste Ränder.
+ */
+export function laneTexture() {
+  const t = canvasTexture('lane', [512, 1024], (c, w, h) => {
+    const r = rng(137);
+    c.fillStyle = '#6f7073';
+    c.fillRect(0, 0, w, h);
+    // Reifenspuren heller (abgefahrener Splitt), Mitte der Spuren dunkler (Öl)
+    for (const [x, sw, col] of [[0.14, 0.09, '210,208,204,0.2'], [0.37, 0.09, '210,208,204,0.2'], [0.63, 0.09, '210,208,204,0.2'], [0.86, 0.09, '210,208,204,0.2'], [0.255, 0.07, '22,22,24,0.26'], [0.745, 0.07, '22,22,24,0.26']] as const) {
+      const g = c.createLinearGradient((x - sw) * w, 0, (x + sw) * w, 0);
+      const off = col.replace(/,[\d.]+$/, ',0');
+      g.addColorStop(0, `rgba(${off})`);
+      g.addColorStop(0.5, `rgba(${col})`);
+      g.addColorStop(1, `rgba(${off})`);
+      c.fillStyle = g;
+      c.fillRect((x - sw) * w, 0, sw * 2 * w, h);
+    }
+    // Flicken
+    for (const [x, y, pw, ph, v] of [[0.06, 0.2, 0.3, 0.09, 62], [0.6, 0.66, 0.34, 0.06, 78]]) {
+      c.fillStyle = `rgba(${v},${v},${v + 3},0.4)`;
+      c.fillRect(x * w, y * h, pw * w, ph * h);
+      c.strokeStyle = 'rgba(22,22,24,0.4)';
+      c.lineWidth = 2;
+      c.strokeRect(x * w, y * h, pw * w, ph * h);
+    }
+    // Splittkorn
+    for (let i = 0; i < 90000; i++) {
+      const v = 62 + r() * 105;
+      c.fillStyle = `rgba(${v + 3},${v + 1},${v - 2},0.36)`;
+      const q = 0.7 + r() * 0.8;
+      c.fillRect(r() * w, r() * h, q, q);
+    }
+    // vergossene Risse
+    c.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      let x = r() * w;
+      let y = 60 + r() * (h - 260);
+      const side = r() > 0.5;
+      c.strokeStyle = 'rgba(24,24,26,0.55)';
+      c.lineWidth = 1.2 + r() * 1.2;
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let k = 0; k < 14; k++) {
+        x += (r() - 0.5) * (side ? 60 : 16);
+        y += side ? (r() - 0.5) * 16 : 10 + r() * 12;
+        c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+    // Ränder: Erde und Sand
+    for (let i = 0; i < 2600; i++) {
+      const x = Math.pow(r(), 3) * 26;
+      c.fillStyle = `rgba(${112 + r() * 40},${100 + r() * 34},${78 + r() * 24},0.5)`;
+      c.fillRect(r() > 0.5 ? x : w - x, r() * h, 2 + r() * 3, 2 + r() * 5);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -410,4 +633,76 @@ export function rubberTexture() {
   });
   t.colorSpace = THREE.NoColorSpace;
   return t;
+}
+
+/** Kennzeichen im deutschen Format: blaues Feld, schwarze Schrift, geprägter Rand. */
+export function plateTexture(text: string) {
+  return canvasTexture('plate:' + text, [256, 56], (c, w, h) => {
+    c.fillStyle = '#f1f1ec';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#1f4aa5';
+    c.fillRect(3, 3, 24, h - 6);
+    c.fillStyle = '#ffffff';
+    c.font = '700 16px Arial, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('D', 15, h - 9);
+    c.strokeStyle = '#17181a';
+    c.lineWidth = 3;
+    c.strokeRect(2, 2, w - 4, h - 4);
+    c.fillStyle = '#141416';
+    c.font = '700 42px "DIN Alternate", "Arial Narrow", Arial, sans-serif';
+    c.textBaseline = 'middle';
+    c.fillText(text, 30 + (w - 30) / 2, h / 2 + 3, w - 46);
+  });
+}
+
+/** Trapezblech der Hallendecke: helle Stege, dunkle Sicken, Querstöße. */
+export function trapezoidTexture() {
+  const t = canvasTexture('trapezoid', [128, 512], (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, 0);
+    for (const [p, col] of [[0, '#8f9296'], [0.08, '#787b80'], [0.36, '#74777c'], [0.44, '#b9bbbd'], [0.52, '#d8d8d6'], [0.9, '#d3d3d0'], [0.97, '#a6a8ab'], [1, '#8f9296']] as const) g.addColorStop(p, col);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    const r = rng(151);
+    for (let i = 0; i < 900; i++) {
+      c.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '40,40,44'},0.04)`;
+      c.fillRect(r() * w, r() * h, 2, 6 + r() * 30);
+    }
+    c.fillStyle = 'rgba(40,42,46,0.4)';
+    for (const y of [0, h / 2]) c.fillRect(0, y, w, 2);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Blick durch das Oberlicht: Himmel mit Wolken über Baumwipfeln. */
+export function skylightTexture() {
+  return canvasTexture('skylight', [512, 224], (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#7fabdc');
+    g.addColorStop(1, '#dcebf6');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    const r = rng(163);
+    for (let i = 0; i < 90; i++) {
+      const x = 60 + r() * 380;
+      const y = 40 + r() * 70 + Math.sin(x * 0.02) * 16;
+      const rad = 10 + r() * 30;
+      const q = c.createRadialGradient(x, y, 1, x, y, rad);
+      q.addColorStop(0, 'rgba(255,255,255,0.3)');
+      q.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = q;
+      c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * w;
+      const top = h - 46 - 26 * Math.abs(Math.sin(x * 0.021)) - 12 * Math.sin(x * 0.07);
+      const v = r();
+      c.fillStyle = `rgba(${44 + v * 60},${62 + v * 70},${34 + v * 34},0.9)`;
+      c.beginPath();
+      c.arc(x, top + r() * (h - top), 2 + r() * 4, 0, 6.3);
+      c.fill();
+    }
+  });
 }

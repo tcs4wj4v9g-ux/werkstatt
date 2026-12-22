@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BodyStyle } from '../game/types';
-import type { Mesher } from './mesher';
+import type { Mesher, PlateSpot } from './mesher';
 
 // Prozedural erzeugte Karosserie: Querschnitte werden entlang der Fahrzeug-
 // längsachse (X) aufgespannt ("Lofting"). Bug und Heck laufen als Superellipse
@@ -114,8 +114,8 @@ export const frontOf = (B: BodySpec) => ({
 const FOUR_DOOR = { seams: [0.74, -0.32, -1.24], handles: [-0.14, -1.06] };
 const TWO_DOOR = { seams: [0.74, -0.56], handles: [-0.38] };
 const BASE: Omit<BodySpec, 'roof' | 'x0' | 'x1' | 'x2' | 'pillars' | 'glassRear' | 'seams' | 'handles' | 'rearSeat'> = {
-  tail: -2.3, nose: 2.3, width: 0.9, rearAxle: -1.38, trackF: 0, trackR: 0, deck: 1.02, noseMid: 0.54, noseP: 2.6, tailMid: 0.64, tailP: 3.8, tailLen: 0.28,
-  planP: 3.6, ground: 0.27, tumble: 0.2, bowF: 0.15, bowR: 0.12, flare: 0.022, crease: 0.78, creaseDepth: 0.014, blackPillars: true,
+  tail: -2.3, nose: 2.3, width: 0.9, rearAxle: -1.38, trackF: 0, trackR: 0, deck: 1.02, noseMid: 0.57, noseP: 3.4, tailMid: 0.64, tailP: 3.8, tailLen: 0.28,
+  planP: 4, ground: 0.27, tumble: 0.2, bowF: 0.15, bowR: 0.12, flare: 0.022, crease: 0.78, creaseDepth: 0.014, blackPillars: true,
 };
 export const BODY_SPECS: Record<BodyStyle, BodySpec> = {
   // Sportliche Mittelklasse-Limousine: kurzer Kofferraum, ansteigende Gürtellinie, kurzer Überhang hinten.
@@ -151,7 +151,7 @@ export const BODY_SPECS: Record<BodyStyle, BodySpec> = {
   // gewölbtes Dach, langes abfallendes Fließheck mit Motordeckel, kräftige hintere Kotflügel. Zwei Türen.
   tub: {
     ...BASE, tail: -1.62, nose: 2.33, width: 0.83, rearAxle: -0.72, trackF: -0.155, trackR: -0.13, roof: 1.31, x0: -1.02, x1: -0.38, x2: 0.3,
-    deck: 0.86, noseMid: 0.42, noseP: 2.2, tailMid: 0.55, tailP: 2.4, tailLen: 0.75, planP: 2.2, planPR: 2.4, ground: 0.22, tumble: 0.16, bowF: 0.05, bowR: 0.08,
+    deck: 0.86, noseMid: 0.5, noseP: 3.6, tailMid: 0.55, tailP: 2.4, tailLen: 0.75, planP: 2.2, planPR: 2.4, ground: 0.22, tumble: 0.16, bowF: 0.05, bowR: 0.08,
     flare: 0.012, crease: 0.6, creaseDepth: 0, blackPillars: false, pillars: [], glassRear: -0.62, rearSeat: false,
     seams: [0.78, -0.42], handles: [-0.3], cowlX: 0.84, cowlY: 0.86, hoodSlope: 0.06, hoodCurve: 0.12, hoodX0: 0.86, hoodX1: 2.0, cabinX1: 0.86, aBase: 0.62,
     dome: 0, cabinK: 0.9, roofArc: 0.03, lidX0: -1.56, lidX1: -0.8, bayX: 0.22, hoodHinge: 'front', haunch: 0.07,
@@ -160,7 +160,7 @@ export const BODY_SPECS: Record<BodyStyle, BodySpec> = {
   // flach geneigte Scheibe, Dachlinie fällt in einem Bogen bis zum Heck, breite Hinterkotflügel, glatte Stoßfänger.
   nine: {
     ...BASE, tail: -1.92, nose: 2.33, width: 0.83, rearAxle: -0.89, trackF: -0.13, trackR: -0.1, roof: 1.31, x0: -1.15, x1: -0.38, x2: 0.28,
-    deck: 1.0, noseMid: 0.5, noseP: 2.4, tailMid: 0.6, tailP: 1.6, tailLen: 0.9, planP: 2.6, planPR: 3.4, ground: 0.2, tumble: 0.14, bowF: 0.05, bowR: 0.08,
+    deck: 1.0, noseMid: 0.56, noseP: 4, tailMid: 0.6, tailP: 1.6, tailLen: 0.9, planP: 2.6, planPR: 3.4, ground: 0.2, tumble: 0.14, bowF: 0.05, bowR: 0.08,
     flare: 0.035, crease: 0.6, creaseDepth: 0, blackPillars: true, pillars: [], glassRear: -0.7, rearSeat: false,
     seams: [0.78, -0.45], handles: [-0.32], cowlX: 0.84, cowlY: 0.9, hoodSlope: 0.07, hoodCurve: 0.1, hoodX0: 0.86, hoodX1: 2.0, cabinX1: 0.86, aBase: 0.64,
     dome: 0, cabinK: 0.9, roofArc: 0.025, lidX0: -1.84, lidX1: -1.16, hoodHinge: 'front', haunch: 0.06, bayX: 0,
@@ -169,7 +169,7 @@ export const BODY_SPECS: Record<BodyStyle, BodySpec> = {
   // Dachlinie im Bogen bis zum Heck, kräftige Hinterkotflügel, glatte Flächen.
   nine2: {
     ...BASE, tail: -2.1, nose: 2.42, width: 0.9, rearAxle: -1.07, trackF: -0.06, trackR: -0.02, roof: 1.3, x0: -1.3, x1: -0.45, x2: 0.24,
-    deck: 1.0, noseMid: 0.48, noseP: 2.6, tailMid: 0.5, tailP: 1.7, tailLen: 0.95, planP: 2.8, planPR: 4, ground: 0.17, tumble: 0.16, bowF: 0.05, bowR: 0.08,
+    deck: 1.0, noseMid: 0.55, noseP: 4.2, tailMid: 0.5, tailP: 1.7, tailLen: 0.95, planP: 2.8, planPR: 4, ground: 0.17, tumble: 0.16, bowF: 0.05, bowR: 0.08,
     flare: 0.05, crease: 0.6, creaseDepth: 0, blackPillars: true, pillars: [], glassRear: -0.85, rearSeat: false,
     seams: [0.78, -0.55], handles: [-0.38], cowlX: 0.82, cowlY: 0.9, hoodSlope: 0.07, hoodCurve: 0.1, hoodX0: 0.84, hoodX1: 2.05, cabinX1: 0.84, aBase: 0.62,
     dome: 0, cabinK: 0.9, roofArc: 0.025, lidX0: -2.0, lidX1: -1.32, hoodHinge: 'front', haunch: 0.07, bayX: -0.15,
@@ -252,8 +252,13 @@ const smooth = (t: number) => {
 const sup = (t: number, p: number) => Math.pow(1 - Math.pow(clamp01(t), p), 1 / p);
 
 const NT = 6; // Segmente der Oberseite (Haube / Kabinenöffnung)
-const SIDE0 = 8; // erstes Segment, das zur Tür gehört (untere Schulter)
-const SIDE1 = 16; // letztes Türsegment (Schwellerrundung)
+const NSH = 6; // Segmente der Schulterrundung
+/** Lage der Flankenpunkte zwischen Schulter und Schwellerrundung (unterhalb der Charakterlinie). */
+const FLANK = [0.2, 0.4, 0.6, 0.8];
+const NSILL = 3; // Segmente der Schwellerrundung
+const SIDE0 = NT + 3; // erstes Segment, das zur Tür gehört (untere Schulter)
+const SIDE1 = NT + NSH + FLANK.length + 5; // letztes Türsegment (Schwellerrundung)
+const SKIN = NT + NSH + FLANK.length + 5 + NSILL; // letzter Punkt der Außenhaut im halben Querschnitt
 
 /** Geometrische Beschreibung einer Karosserie – liefert Querschnitte und Oberflächenpunkte für Anbauteile. */
 export class Shape {
@@ -333,13 +338,16 @@ export class Shape {
     return f;
   }
 
-  /** Halber Querschnitt von der Mitte oben (z=0) außen herum bis zur Bodenmitte. */
-  section(x: number): [number, number][] {
+  /**
+   * Halber Querschnitt von der Mitte oben (z=0) außen herum bis zur Bodenmitte.
+   * `cut` = false: Außenhaut ohne Radausschnitt – die Flanke läuft glatt über die Räder hinweg.
+   */
+  section(x: number, cut = true): [number, number][] {
     const B = this.B;
     const w = Math.max(0.004, this.width(x));
     const top = this.crown(x);
     const base = Math.min(this.base(x), top - 0.004);
-    const bot = Math.min(Math.max(base, this.bottom(x)), top - 0.003);
+    const bot = cut ? Math.min(Math.max(base, this.bottom(x)), top - 0.003) : base;
     const k = clamp01((top - bot) / 0.34);
     const sh = 0.13 * k;
     const bc = 0.09 * k;
@@ -349,10 +357,10 @@ export class Shape {
       pts.push([z, top - 0.03 * (z / w) ** 2 + this.haunch(x, z, w)]);
     }
     const y08 = top - 0.03 * 0.64 + this.haunch(x, 0.8 * w, w);
-    for (let i = 1; i <= 4; i++) {
-      const a = (i / 4) * (Math.PI / 2);
+    for (let i = 1; i <= NSH; i++) {
+      const a = (i / NSH) * (Math.PI / 2);
       const y = y08 - sh * (1 - Math.cos(a));
-      pts.push([0.8 * w + 0.185 * w * Math.sin(a) + this.flare(x, y) * (i / 4) ** 2, y]);
+      pts.push([0.8 * w + 0.185 * w * Math.sin(a) + this.flare(x, y) * (i / NSH) ** 2, y]);
     }
     const ys = y08 - sh;
     const yr = bot + bc;
@@ -362,15 +370,15 @@ export class Shape {
     const dep = (B.creaseDepth * smooth((yc - yr - 0.03) / 0.1) * smooth((ys - yc - 0.01) / 0.06) * k) / B.width;
     const fa = fc - 0.035;
     const fb = fc + 0.035;
-    for (const f of [fa * 0.5, fa, fb, fb + (1 - fb) * 0.38, fb + (1 - fb) * 0.72, 1]) {
+    for (const f of [fa * 0.5, fa, fb, ...FLANK.map((t) => fb + (1 - fb) * t), 1]) {
       const y = lerp(ys, yr, f);
       const rel = f <= fa ? 0.985 + 0.015 * (f / fa) : lerp(1 - dep, 0.968, Math.pow((f - fb) / (1 - fb), 1.4));
       pts.push([w * rel + this.flare(x, y), y]);
     }
-    for (let i = 1; i <= 2; i++) {
-      const a = (i / 2) * (Math.PI / 2);
+    for (let i = 1; i <= NSILL; i++) {
+      const a = (i / NSILL) * (Math.PI / 2);
       const y = yr - bc * Math.sin(a);
-      pts.push([w * (0.968 - 0.1 * (1 - Math.cos(a))) + this.flare(x, y) * (1 - i / 2), y]);
+      pts.push([w * (0.968 - 0.1 * (1 - Math.cos(a))) + this.flare(x, y) * (1 - i / NSILL), y]);
     }
     // Innen fällt der Boden wieder auf Normalhöhe: das ergibt die Radhaus-Innenwand.
     // Die Wand liegt innen von der Bremse – auch bei schmaler Spur (Porsche), sonst verdeckt sie Sattel und Beläge.
@@ -385,18 +393,64 @@ export class Shape {
 
   /** z der Außenhaut an der Flanke in Höhe y. */
   sideZ(x: number, y: number) {
-    const s = this.section(x);
+    const s = this.section(x, false);
     let best = 0;
     for (let i = NT; i < s.length - 4; i++) {
       const [z0, y0] = s[i];
       const [z1, y1] = s[i + 1];
       if ((y0 - y) * (y1 - y) <= 0 && y0 !== y1) best = Math.max(best, z0 + ((z1 - z0) * (y0 - y)) / (y0 - y1));
     }
-    return best || s[NT + 4][0];
+    return best || s[NT + NSH][0];
   }
 
-  private inside(x: number, y: number, z: number) {
-    const s = this.section(x);
+  /**
+   * Außenhaut (halbes Profil) mit Normalen der glatten Fläche; im Radausschnitt enden alle Punkte genau auf dem Bogen.
+   * So bleibt die Flanke rund um das Rad faltenfrei und der Radlauf bekommt eine saubere Kante.
+   */
+  skin(x: number): { p: [number, number][]; n: [number, number, number][] } {
+    const e = 0.004;
+    const s = this.section(x, false).slice(0, SKIN + 1);
+    const xa = Math.max(this.B.tail + 0.002, x - e);
+    const xb = Math.min(this.B.nose - 0.002, x + e);
+    const a = this.section(xa, false);
+    const b = this.section(xb, false);
+    const n = s.map((_, i): [number, number, number] => {
+      const u = s[Math.max(0, i - 1)];
+      const v = s[Math.min(SKIN, i + 1)];
+      // Tangenten: entlang des Profils (0, dy, dz) und entlang der Längsachse
+      let py = v[1] - u[1];
+      let pz = v[0] - u[0];
+      if (i === 0) py = 0;
+      const lx = xb - xa;
+      const ly = b[i][1] - a[i][1];
+      const lz = b[i][0] - a[i][0];
+      // Längs × Profil zeigt nach außen (Mitte oben: +y, Flanke: +z)
+      const nx = ly * pz - lz * py;
+      const ny = -lx * pz * -1;
+      const nz = lx * py * -1;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      const k = ny < -1e-9 && i < NT ? -1 : 1;
+      return [(-nx / l) * k, (ny / l) * k, (nz / l) * k];
+    });
+    const yb = this.bottom(x);
+    if (yb <= this.base(x) + 1e-6) return { p: s, n };
+    // Schnitt mit dem Radausschnitt
+    let j = SKIN;
+    while (j > 0 && s[j - 1][1] < yb) j--;
+    if (j === 0 || s[j][1] >= yb) return { p: s, n };
+    const f = (s[j - 1][1] - yb) / Math.max(1e-6, s[j - 1][1] - s[j][1]);
+    const cp: [number, number] = [s[j - 1][0] + (s[j][0] - s[j - 1][0]) * f, yb];
+    const cn = n[j - 1].map((v, k) => v + (n[j][k] - v) * f) as [number, number, number];
+    for (let i = j; i <= SKIN; i++) {
+      s[i] = cp;
+      n[i] = cn;
+    }
+    return { p: s, n };
+  }
+
+  /** Liegt der Punkt im Inneren der Karosserie? */
+  inside(x: number, y: number, z: number) {
+    const s = this.section(x, false);
     const az = Math.abs(z);
     let c = false;
     // Halbes Profil, über die Mittelachse geschlossen
@@ -525,9 +579,10 @@ function makeLoft(halfCount: number, closedBottom: boolean): Loft {
 }
 
 /** Baut aus einem Punktvorrat und Indexgruppen eine kompakte Geometrie (nur benutzte Punkte). */
-function finish(positions: number[], groups: number[][], offset: [number, number, number] = [0, 0, 0]) {
+function finish(positions: number[], groups: number[][], offset: [number, number, number] = [0, 0, 0], normals?: number[]) {
   const map = new Map<number, number>();
   const pos: number[] = [];
+  const nor: number[] = [];
   const index: number[] = [];
   const g = new THREE.BufferGeometry();
   groups.forEach((idx, m) => {
@@ -538,13 +593,15 @@ function finish(positions: number[], groups: number[][], offset: [number, number
         n = pos.length / 3;
         map.set(i, n);
         pos.push(positions[i * 3] - offset[0], positions[i * 3 + 1] - offset[1], positions[i * 3 + 2] - offset[2]);
+        if (normals) nor.push(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]);
       }
       index.push(n);
     }
   });
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(index);
-  g.computeVertexNormals();
+  if (normals) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  else g.computeVertexNormals();
   g.computeBoundingSphere();
   return g;
 }
@@ -599,55 +656,105 @@ function buildBody(S: Shape, detail: number): Built {
   // ---- Unterbau ----
   const xs = stations(S, detail ? 0.055 : 0.085, detail ? 18 : 10);
   const half = S.section(0).length;
-  const loft = makeLoft(half, true);
-  xs.forEach((x) => loft.add(x, S.section(x)));
-  const R = loft.ring;
-  const mid = half - 2;
+  // Außenhaut als offener Ring (links unten … Mitte … rechts unten) mit Normalen der glatten Fläche
+  const pos0: number[] = [];
+  const nor0: number[] = [];
+  const R = SKIN * 2 + 1;
+  const push = (x: number, y: number, z: number, n: [number, number, number]) => {
+    pos0.push(x, y, z);
+    nor0.push(n[0], n[1], n[2]);
+  };
+  const skins = xs.map((x) => S.skin(x));
+  xs.forEach((x, k) => {
+    const { p, n } = skins[k];
+    for (let i = SKIN; i >= 1; i--) push(x, p[i][1], -p[i][0], [n[i][0], n[i][1], -n[i][2]]);
+    for (let i = 0; i <= SKIN; i++) push(x, p[i][1], p[i][0], n[i]);
+  });
   const idx: number[] = [];
   const open0 = B.x0 + B.bowR;
+  /** Dreieck nur, wenn es Fläche hat (am Radausschnitt fallen Punkte zusammen); Umlaufsinn passend zur Normalen. */
+  const tri = (out: number[], a: number, b: number, c: number) => {
+    const v = (i: number, k: number) => pos0[i * 3 + k];
+    const e1 = [v(b, 0) - v(a, 0), v(b, 1) - v(a, 1), v(b, 2) - v(a, 2)];
+    const e2 = [v(c, 0) - v(a, 0), v(c, 1) - v(a, 1), v(c, 2) - v(a, 2)];
+    const f = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (f[0] ** 2 + f[1] ** 2 + f[2] ** 2 < 1e-16) return;
+    let d = 0;
+    for (const i of [a, b, c]) d += f[0] * nor0[i * 3] + f[1] * nor0[i * 3 + 1] + f[2] * nor0[i * 3 + 2];
+    if (d < 0) out.push(a, c, b);
+    else out.push(a, b, c);
+  };
   for (let s = 0; s < xs.length - 1; s++) {
     const xa = xs[s];
     const xb = xs[s + 1];
     const inHood = xa >= F.openX0 - 1e-6 && xb <= F.openX1 + 1e-6;
     const inCabin = xa >= open0 - 1e-6 && xb <= F.cabinX1 + 1e-6 && !inHood;
     const inDoor = xa >= d1 - 1e-6 && xb <= d0 + 1e-6;
-    for (let j = 0; j < R; j++) {
-      const hs = halfSeg(j, mid);
+    for (let j = 0; j < R - 1; j++) {
+      const hs = halfSeg(j, SKIN);
       if (hs < NT && (inHood || inCabin)) continue; // Öffnung für Motorraum bzw. Innenraum
-      // Unter dem Motor kein Bodenblech (wie beim echten Auto): von unten frei an Ölwanne, Lager und Getriebe –
-      // auch bei tiefen Autos, deren Ölwanne sonst über dem Bodenblech verschwand.
-      if (hs >= half - 5 && S.engineOpening((xa + xb) / 2) > 0.5) continue;
       const a = s * R + j;
-      const b = s * R + ((j + 1) % R);
-      const c = (s + 1) * R + j;
-      const d = (s + 1) * R + ((j + 1) % R);
-      if (inDoor && hs >= SIDE0 && hs <= SIDE1) doorIdx[j >= mid ? 1 : 0][0].push(a, b, c, b, d, c);
-      else idx.push(a, b, c, b, d, c);
+      const out = inDoor && hs >= SIDE0 && hs <= SIDE1 ? doorIdx[j >= SKIN ? 1 : 0][0] : idx;
+      tri(out, a, a + 1, a + R);
+      tri(out, a + 1, a + R + 1, a + R);
     }
   }
   // Bug- und Heckspitze
   for (const s of [0, xs.length - 1]) {
-    const center = loft.positions.length / 3;
-    const end = s ? B.nose : B.tail;
-    loft.positions.push(end, s ? B.noseMid : B.tailMid, 0);
-    for (let j = 0; j < R; j++) {
-      const a = s * R + j;
-      const b = s * R + ((j + 1) % R);
-      if (s) idx.push(a, b, center);
-      else idx.push(a, center, b);
+    const center = pos0.length / 3;
+    push(s ? B.nose : B.tail, s ? B.noseMid : B.tailMid, 0, [s ? 1 : -1, 0, 0]);
+    for (let j = 0; j < R - 1; j++) tri(idx, s * R + j, s * R + j + 1, center);
+    tri(idx, s * R + R - 1, s * R, center);
+  }
+  // ---- Unterseite: Radlaufkante, Radhaus und Wagenboden (dunkel) ----
+  const under: number[] = [];
+  const UN = 5;
+  const uBase = pos0.length / 3;
+  xs.forEach((x, k) => {
+    const s = S.section(x);
+    const e = skins[k].p[SKIN];
+    const inner = s[half - 4];
+    // Kante der Außenhaut, 5 cm nach innen umgelegt, Radhauswand, Boden
+    const prof: [number, number][] = [e, [Math.max(Math.min(e[0], inner[0]), e[0] - 0.05), e[1]], [Math.min(e[0], inner[0]), e[1]], s[half - 3], s[half - 2]];
+    // Unterseite: Normale aus der Steigung des Wagenbodens (an Bug und Heck zieht er sich zur Spitze hoch)
+    const g = (S.base(Math.min(B.nose - 0.002, x + 0.004)) - S.base(Math.max(B.tail + 0.002, x - 0.004))) / 0.008;
+    const l = Math.hypot(g, 1);
+    for (const side of [-1, 1]) for (const [z, y] of prof) push(x, y, side * z, [g / l, -1 / l, 0]);
+  });
+  for (let s = 0; s < xs.length - 1; s++) {
+    // Unter dem Motor kein Bodenblech (wie beim echten Auto): von unten frei an Ölwanne, Lager und Getriebe –
+    // auch bei tiefen Autos, deren Ölwanne sonst über dem Bodenblech verschwand.
+    const xm = (xs[s] + xs[s + 1]) / 2;
+    const open = S.engineOpening(xm) > 0.5;
+    // Vor und hinter den Rädern gehört die hochgezogene Unterseite zum lackierten Stoßfänger
+    const end = xm > B.nose - 0.3 || xm < B.tail + Math.min(0.3, B.tailLen + 0.06);
+    const face = (a: number, b: number, c: number) => (end ? tri(idx, a, b, c) : under.push(a, b, c));
+    for (const side of [0, 1])
+      for (let j = 0; j < UN - 1; j++) {
+        if (open && j > 0) continue;
+        const a = uBase + s * UN * 2 + side * UN + j;
+        const b = a + UN * 2;
+        face(a, a + 1, b);
+        face(a + 1, b + 1, b);
+      }
+    if (!open) {
+      const a = uBase + s * UN * 2 + UN - 1;
+      face(a, a + UN, a + UN * 2);
+      face(a + UN, a + UN * 3, a + UN * 2);
     }
   }
-  const shell = finish(loft.positions, [idx]);
+  const shell = finish(pos0, [idx, under], [0, 0, 0], nor0);
+  fixUnder(shell);
 
   // ---- Fahrgastzelle: Gruppe 0 = Lack, 1 = Glas, 2 = schwarze Blenden ----
-  const cx = cabinStations(S, detail ? 0.075 : 0.12);
+  const cx = cabinStations(S, detail ? 0.05 : 0.12);
   const chalf = S.cabinProfile(0).length;
   const cab = makeLoft(chalf, false);
   cx.forEach((x) => cab.add(x, S.cabinProfile(x), (z) => S.cabinDX(x, z)));
   const CR = cab.ring;
   const cmid = chalf - 1;
   const groups: number[][] = [[], [], []];
-  const base = loft.positions.length / 3;
+  const base = pos0.length / 3;
   for (let s = 0; s < cx.length - 1; s++) {
     const xm = (cx[s] + cx[s + 1]) / 2;
     const roof = xm > B.x1 && xm < B.x2;
@@ -672,8 +779,15 @@ function buildBody(S: Shape, detail: number): Built {
   const cabin = finish(cab.positions, groups);
 
   // ---- Türen: Flanke des Unterbaus + Fensterrahmen mit Scheibe ----
-  const all = loft.positions.concat(cab.positions);
-  const doors = [0, 1].map((k) => finish(all, doorIdx[k], [hinge[0], 0, (k ? 1 : -1) * hinge[1]])) as [THREE.BufferGeometry, THREE.BufferGeometry];
+  // Normalen der Fahrgastzelle aus dem ganzen Netz, damit an der Türfuge kein Knick im Glanz entsteht
+  const all = pos0.concat(cab.positions);
+  const cabN = new THREE.BufferGeometry();
+  cabN.setAttribute('position', new THREE.Float32BufferAttribute(cab.positions, 3));
+  cabN.setIndex([...groups.flat(), ...doorIdx.flatMap((d) => d.flat()).filter((i) => i >= base).map((i) => i - base)]);
+  cabN.computeVertexNormals();
+  const allN = nor0.concat(Array.from(cabN.getAttribute('normal').array));
+  cabN.dispose();
+  const doors = [0, 1].map((k) => finish(all, doorIdx[k], [hinge[0], 0, (k ? 1 : -1) * hinge[1]], allN)) as [THREE.BufferGeometry, THREE.BufferGeometry];
 
   // ---- Motorhaube: Außenhaut (Gruppe 0) und dunkle Innenseite (Gruppe 1) ----
   const hx = range(F.openX0 + 0.006, F.openX1 - 0.006, detail ? 0.06 : 0.1);
@@ -706,6 +820,20 @@ function buildBody(S: Shape, detail: number): Built {
   }
   const hood = finish(pos, [outer, innerIdx]);
   return { shell, cabin, hood, doors };
+}
+
+/** Normalen der Unterseite (Gruppe 1) aus den Flächen; die Außenhaut behält ihre glatten Normalen. */
+function fixUnder(g: THREE.BufferGeometry) {
+  const grp = g.groups.find((x) => x.materialIndex === 1);
+  if (!grp) return;
+  const index = Array.from(g.getIndex()!.array).slice(grp.start, grp.start + grp.count);
+  const t = new THREE.BufferGeometry();
+  t.setAttribute('position', g.getAttribute('position'));
+  t.setIndex(index);
+  t.computeVertexNormals();
+  const n = g.getAttribute('normal');
+  const m = t.getAttribute('normal');
+  for (const i of new Set(index)) n.setXYZ(i, m.getX(i), m.getY(i), m.getZ(i));
 }
 
 /** Scharnierlinie der Vordertür: [x, z]. */
@@ -768,8 +896,40 @@ function patch(m: Mesher, slot: number, at: (u: number, v: number) => [number, n
   m.add(slot, g);
 }
 
+/** Materialgruppe der Kennzeichen (entspricht `SLOT.plate` in carParts.ts). */
+const PLATE_SLOT = 8;
+/** Kennzeichenflächen mit Bildkoordinaten, der Wölbung von Bug und Heck folgend. */
+export function buildPlates(S: Shape, spots: PlateSpot[]) {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const n = 8;
+  for (const p of spots) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= n; i++)
+      for (const v of [-1, 0, 1]) {
+        const u = (i / n) * 2 - 1;
+        const y = p.y + (v * p.h) / 2;
+        // von außen gelesen: vorn läuft die Schrift nach −z, hinten nach +z
+        const z = p.z - p.dir * u * (p.w / 2);
+        pos.push(S.endX(p.dir, y, z) + p.dir * (p.lift + 0.007), y, z);
+        uv.push((u + 1) / 2, (v + 1) / 2);
+      }
+    for (let i = 0; i < n; i++) {
+      for (const a of [base + i * 3, base + i * 3 + 1]) idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Fläche an Bug (`dir` 1) oder Heck (-1): Mitte (zc, yc), Breite w (in z), Höhe h. */
 export function endPatch(m: Mesher, slot: number, S: Shape, dir: 1 | -1, zc: number, yc: number, w: number, h: number, round = 0.5, lift = 0.004, nu = 8, nv = 4) {
+  if (slot === PLATE_SLOT && w > 0.3) m.plates.push({ dir, z: zc, y: yc, w, h, lift });
   patch(m, slot, (u, v) => {
     const z = zc + (u * w) / 2;
     const y = yc + (v * h) / 2;
@@ -785,6 +945,33 @@ export function wrapPatch(m: Mesher, slot: number, S: Shape, dir: 1 | -1, ac: nu
     const [x, z] = S.wrap(dir, y, a);
     return [x + dir * Math.cos(a) * lift, y, z + Math.sin(a) * lift];
   }, [dir * Math.cos(ac), 0, Math.sin(ac)], round, nu, nv);
+}
+
+/**
+ * Kreisfläche, die schräg auf die Außenhaut projiziert wird (Rundscheinwerfer über gewölbten Kotflügeln): Mitte auf der Haut
+ * unter dem Winkel `a` in Höhe y, Blickrichtung um `tilt` nach oben geneigt. `du`/`dv` versetzen die Mitte in der Lampenebene (m).
+ */
+export function discPatch(m: Mesher, slot: number, S: Shape, a: number, y: number, tilt: number, r: number, lift: number, du = 0, dv = 0, nu = 12, nv = 12) {
+  const [cx, cz] = S.wrap(1, y, a);
+  const n = [Math.cos(a) * Math.cos(tilt), Math.sin(tilt), Math.sin(a) * Math.cos(tilt)];
+  const t = [-Math.sin(a), 0, Math.cos(a)];
+  const b = [-Math.cos(a) * Math.sin(tilt), Math.cos(tilt), -Math.sin(a) * Math.sin(tilt)];
+  patch(m, slot, (u, v) => {
+    const pu = du + u * r;
+    const pv = dv + v * r;
+    const at = (d: number): [number, number, number] => [cx + t[0] * pu + b[0] * pv + n[0] * d, y + b[1] * pv + n[1] * d, cz + t[2] * pu + b[2] * pv + n[2] * d];
+    // von außen entlang der Blickrichtung bis zur Haut, dann einschachteln
+    let d = 0.15;
+    while (d > -0.15 && !S.inside(...at(d))) d -= 0.01;
+    let lo = d;
+    let hi = d + 0.01;
+    for (let i = 0; i < 8; i++) {
+      const k = (lo + hi) / 2;
+      if (S.inside(...at(k))) lo = k;
+      else hi = k;
+    }
+    return at(lo + lift);
+  }, [n[0], n[1], n[2]], 1, nu, nv);
 }
 
 /** Fläche an der Flanke (`side` 1 = +z): Mitte (xc, yc), Länge w (in x), Höhe h. */

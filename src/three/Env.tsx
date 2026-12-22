@@ -52,16 +52,21 @@ function workshopScene() {
 /** Freier Himmel: heller Horizont, blauer Zenit, dunkler Boden, Sonne. */
 function skyScene() {
   const s = new THREE.Scene();
-  const geo = new THREE.SphereGeometry(20, 32, 16);
+  const geo = new THREE.SphereGeometry(20, 96, 96);
   const pos = geo.getAttribute('position');
   const col = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
-  const zenith = new THREE.Color('#4f86d8').multiplyScalar(1.1);
-  const horizon = new THREE.Color('#e9f1fa').multiplyScalar(1.7);
+  const zenith = new THREE.Color('#5a8ad0').multiplyScalar(0.8);
+  const horizon = new THREE.Color('#cfdeee').multiplyScalar(0.62);
   const ground = new THREE.Color('#5c5e58').multiplyScalar(0.7);
+  const trees = new THREE.Color('#3c4a30').multiplyScalar(0.55);
   for (let i = 0; i < pos.count; i++) {
     const h = pos.getY(i) / 20;
-    if (h >= 0) c.copy(horizon).lerp(zenith, Math.pow(h, 0.45));
+    const az = Math.atan2(pos.getZ(i), pos.getX(i));
+    // Baumreihe am Horizont: gibt dem Lack die typische dunkle Linie auf Schulterhöhe
+    const wood = 0.17 + 0.03 * Math.sin(az * 5) + 0.02 * Math.sin(az * 13 + 1) + 0.012 * Math.sin(az * 31);
+    if (h >= -0.01 && h < wood) c.copy(trees);
+    else if (h >= 0) c.copy(horizon).lerp(zenith, Math.pow(h, 0.45));
     else c.copy(horizon).multiplyScalar(0.6).lerp(ground, Math.min(1, -h * 6));
     col.set([c.r, c.g, c.b], i * 3);
   }
@@ -71,8 +76,8 @@ function skyScene() {
   sun.position.set(8, 12, 6);
   s.add(sun);
   // Ein paar helle Wolkenbänke für lebendigere Spiegelungen
-  for (const [x, y, z, w] of [[-9, 7, -12, 9], [12, 6, -6, 7], [-12, 8, 8, 8]] as const) {
-    const cloud = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), glow('#ffffff', 2.4));
+  for (const [x, y, z, w] of [[-7, 13, -9, 5], [9, 12, -8, 4], [-9, 13, 6, 5]] as const) {
+    const cloud = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), glow('#ffffff', 0.95));
     cloud.position.set(x, y, z);
     cloud.scale.set(w, 1.1, 3.5);
     s.add(cloud);
